@@ -5,7 +5,7 @@ import { weTrakrClient, type WeTrakrCode } from "@/lib/wetrakr";
 import { mdblistClient } from "@/lib/mdblist";
 import { simklClient } from "@/lib/simkl";
 import { useTranslation } from "@/lib/i18n";
-import { config, getAuthPortalUrl, hasNetlifyBackendConfig, hasSimklConfig, hasSupabaseConfig, hasTraktConfig } from "@/lib/config";
+import { config, getAuthPortalUrl, hasNetlifyBackendConfig, hasSimklConfig, hasSupabaseConfig, hasTraktConfig, selfhostAccountSync } from "@/lib/config";
 import { useApp, useAppPick } from "@/lib/store";
 import { PremiumAccount } from "@/components/shell/PremiumAccount";
 
@@ -27,8 +27,12 @@ function buildStamp() {
   return new Date(Number(stamp)).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+// Self-hosted server sharing one account with its trusted devices (ARVIO_TRUSTED_NETWORK_SYNC).
+const SHARED_ACCOUNT_STATUS = "Shared by every device that opens this server";
+
 export function AccountSection() {
   const translateUi = useTranslation();
+  const shared = selfhostAccountSync();
   const { auth, signOut, refreshData, settingsSyncState, activeProfile } = useAppPick("auth", "signOut", "refreshData", "settingsSyncState", "activeProfile");
   const [syncBusy, setSyncBusy] = useState(false);
   const ready = cloudConfigured();
@@ -44,8 +48,10 @@ export function AccountSection() {
   return (
     <>
       <SectionHeader
-        title={config.selfHosted ? "Local account" : "ARVIO account"}
-        description={config.selfHosted
+        title={shared ? "Server account" : config.selfHosted ? "Local account" : "ARVIO account"}
+        description={shared
+          ? "This server keeps your profiles, settings, addons, tracker connections and progress, and every device on your network that opens it gets them, with no sign-in."
+          : config.selfHosted
           ? "This copy of ARVIO Web keeps profiles and settings in this browser."
           : "Your ARVIO account keeps profiles, settings, addons and progress in sync between ARVIO Web and the Android and TV app."}
       />
@@ -55,9 +61,9 @@ export function AccountSection() {
             <span className="st-account-avatar"><UserCircle size={26} /></span>
             <div className="st-account-text">
               <strong>{auth.email}</strong>
-              <span>{translateUi("Signed in to ARVIO Cloud")}{activeProfile ? ` · ${translateUi("Profile")}: ${activeProfile.name}` : ""}</span>
+              <span>{shared ? translateUi(SHARED_ACCOUNT_STATUS) : translateUi("Signed in to ARVIO Cloud")}{activeProfile ? ` · ${translateUi("Profile")}: ${activeProfile.name}` : ""}</span>
             </div>
-            <button type="button" className="st-btn" onClick={signOut}><LogOut size={16} /> {translateUi("Sign out")}</button>
+            {!shared && <button type="button" className="st-btn" onClick={signOut}><LogOut size={16} /> {translateUi("Sign out")}</button>}
           </div>
         ) : config.selfHosted ? (
           <Empty>{translateUi("Profiles and settings are saved in this browser. ARVIO Cloud is not connected.")}</Empty>
@@ -73,10 +79,12 @@ export function AccountSection() {
         )}
       </Group>
 
-      {auth && !config.selfHosted && (
+      {auth && (!config.selfHosted || shared) && (
         <Group
-          title="Sync with your Android and TV app"
-          description="Settings marked “All devices” or “Android & TV” are saved to your account as you change them. The app picks them up the next time it opens or comes back to the foreground, or straight away from Settings → Sync on the TV."
+          title={shared ? "Sync between your devices" : "Sync with your Android and TV app"}
+          description={shared
+            ? "Changes are saved to this server as you make them. Your other browsers pick them up the next time they open ARVIO or come back to it."
+            : "Settings marked “All devices” or “Android & TV” are saved to your account as you change them. The app picks them up the next time it opens or comes back to the foreground, or straight away from Settings → Sync on the TV."}
           footer={<>
             <button type="button" className="st-btn" disabled={syncBusy} onClick={() => void syncNow()}>
               <RefreshCw size={16} className={syncBusy ? "spin" : undefined} /> {translateUi(syncBusy ? "Syncing..." : "Sync now")}

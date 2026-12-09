@@ -23,6 +23,8 @@ export interface AppStore {
   createProfile: (name: string, avatarColor: number, avatarId: number, extra?: Partial<Profile>) => Promise<Profile>;
   updateProfile: (profile: Profile) => Promise<Profile>;
   deleteProfile: (id: string) => Promise<void>;
+  /** Save, or with null remove, a profile's photo (base64 JPEG) on this device and in the account. */
+  setProfilePhoto: (profileId: string, image: string | null) => Promise<void>;
   switchProfile: () => void;
   goToLogin: () => void;
   backToProfiles: () => void;

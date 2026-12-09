@@ -16,9 +16,9 @@ export function ProfileSelectionScreen() {
   const translateUi = useTranslation();
   const {
     profiles, avatarImages, manageMode, setManageMode,
-    selectProfile, createProfile, updateProfile, deleteProfile,
+    selectProfile, createProfile, updateProfile, deleteProfile, setProfilePhoto,
     goToLogin, auth, setToast
-  } = useAppPick("profiles", "avatarImages", "manageMode", "setManageMode", "selectProfile", "createProfile", "updateProfile", "deleteProfile", "goToLogin", "auth", "setToast");
+  } = useAppPick("profiles", "avatarImages", "manageMode", "setManageMode", "selectProfile", "createProfile", "updateProfile", "deleteProfile", "setProfilePhoto", "goToLogin", "auth", "setToast");
 
   const [dialog, setDialog] = useState<{ mode: "add" | "edit"; profile?: Profile; error?: string | null } | null>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -127,10 +127,18 @@ export function ProfileSelectionScreen() {
           initial={dialog.profile}
           avatarImages={avatarImages}
           error={dialog.error}
-          onConfirm={async (result) => {
+          onConfirm={async ({ avatarImage, ...result }) => {
             try {
-              if (dialog.mode === "add") await createProfile(result.name, result.avatarColor, result.avatarId, { ...result });
-              else if (dialog.profile) await updateProfile({ ...dialog.profile, ...result });
+              if (dialog.mode === "add") {
+                const created = await createProfile(result.name, result.avatarColor, result.avatarId, { ...result });
+                // The profile exists now: a failed photo upload must not make Save create it again.
+                if (avatarImage) await setProfilePhoto(created.id, avatarImage).catch(() => setToast(translateUi("Could not save this profile.")));
+              } else if (dialog.profile) {
+                // A new photo is in place before the profile asks for it, so no device shows a blank tile.
+                if (avatarImage) await setProfilePhoto(dialog.profile.id, avatarImage);
+                await updateProfile({ ...dialog.profile, ...result });
+                if (avatarImage === null) await setProfilePhoto(dialog.profile.id, null);
+              }
               setDialog(null);
             } catch (error) {
               // Saved locally but not synced: keep the dialog (now editing the

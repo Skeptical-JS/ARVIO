@@ -34,7 +34,7 @@ test('runtime bootstrap exposes only allowlisted public fields, never server/acc
   assert.deepEqual(JSON.parse(JSON.stringify(window.__ARVIO_SELFHOST_CONFIG__)), {
     traktClientId: env.TRAKT_CLIENT_ID, simklClientId: env.SIMKL_CLIENT_ID, simklV2ClientId: env.SIMKL_V2_CLIENT_ID,
     telegramApiId: env.TELEGRAM_API_ID, telegramApiHash: env.TELEGRAM_API_HASH,
-    resolverUrl: 'https://resolver.example/api'
+    resolverUrl: 'https://resolver.example/api', accountSync: false
   });
   for (const name of ['TMDB_API_KEY', 'TRAKT_CLIENT_SECRET', 'SIMKL_CLIENT_SECRET', 'APP_ANON_KEY',
     'NEXT_PUBLIC_ARVIO_APP_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'TELEGRAM_SESSION_STRING']) {

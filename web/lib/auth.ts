@@ -1,4 +1,4 @@
-import { config, hasNetlifyBackendConfig, hasNetlifyBackendUrl, hasSupabaseConfig } from "./config";
+import { config, hasNetlifyBackendConfig, hasNetlifyBackendUrl, hasSupabaseConfig, selfhostAccountSync } from "./config";
 import { jsonRequest } from "./http";
 import { loadStored, removeStored, saveStored } from "./storage";
 import type { AuthSession, UserProfile } from "./types";
@@ -38,8 +38,19 @@ function sessionFromResponse(response: SupabaseAuthResponse, fallbackEmail: stri
   };
 }
 
+export const SELFHOST_TOKEN_ISSUER = "arvio-selfhost";
+
+function storedSession() {
+  const session = loadStored<AuthSession | null>(SESSION_KEY, null);
+  if (!config.selfHosted) return session;
+  return session?.accessToken && decodeJwtPayload(session.accessToken).iss === SELFHOST_TOKEN_ISSUER ? session : null;
+}
+
 export class AuthClient {
-  session = config.selfHosted ? null : loadStored<AuthSession | null>(SESSION_KEY, null);
+  // A self-hosted server keeps only a session its own shared account issued
+  // (never one left by the hosted service on this origin); the store drops it
+  // if the server stops offering account sync.
+  session = storedSession();
   private refreshInFlight: Promise<void> | null = null;
 
   get isAuthenticated() {
@@ -53,6 +64,10 @@ export class AuthClient {
   }
 
   private async netlifyAuth<T>(path: string, body: Record<string, unknown>) {
+    if (config.selfHosted) {
+      if (!selfhostAccountSync()) throw new Error("This server does not share an account between devices.");
+      return jsonRequest<T>(`${config.accountBackendUrl}/${path}`, { method: "POST", body: JSON.stringify(body) });
+    }
     if (!hasNetlifyBackendConfig()) {
       return jsonRequest<T>(`/api/cloud-auth/${path}`, { method: "POST", body: JSON.stringify(body) });
     }
@@ -64,6 +79,14 @@ export class AuthClient {
       },
       body: JSON.stringify(body)
     });
+  }
+
+  /** Join this self-hosted server's shared account. Its trusted network is the access control. */
+  async connectSharedAccount() {
+    const response = await this.netlifyAuth<SupabaseAuthResponse>("auth-login", {});
+    this.session = sessionFromResponse(response, "", "netlify");
+    saveStored(SESSION_KEY, this.session);
+    return this.session;
   }
 
   async signIn(email: string, password: string) {

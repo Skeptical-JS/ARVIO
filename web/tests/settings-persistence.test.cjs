@@ -16,7 +16,7 @@ function harness(managedResources = null) {
   let reject = false;
   let pause;
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': { serializeHomeServerConnectionJson: () => '[]' },
     './iptv': load('lib/iptv.ts', { './http': {}, './storage': disk }), './mediaImages': {},
     './http': { jsonRequest: async (_url, options) => {

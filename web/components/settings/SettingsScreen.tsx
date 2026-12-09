@@ -182,7 +182,7 @@ export function SettingsScreen() {
 
   const active = VISIBLE_SECTIONS.find((s) => s.id === section) ?? VISIBLE_SECTIONS[0];
   const sync = !auth ? { tone: "", text: config.selfHosted ? "Saved in this browser" : "Not signed in — changes stay in this browser" }
-    : settingsSyncState === "saved" ? { tone: "is-saved", text: "Synced with your ARVIO apps" }
+    : settingsSyncState === "saved" ? { tone: "is-saved", text: config.selfHosted ? "Synced with this server" : "Synced with your ARVIO apps" }
     : settingsSyncState === "pending" ? { tone: "is-pending", text: "Saving…" }
     : settingsSyncState === "error" ? { tone: "is-error", text: "Couldn't sync — retrying" }
     : { tone: "", text: "Saved in this browser" };

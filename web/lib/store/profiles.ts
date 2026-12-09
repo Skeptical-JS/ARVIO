@@ -3,7 +3,7 @@ import { weTrakrClient } from "../wetrakr";
 import { applyPendingWatchlist } from "../watchlistOutbox";
 import { useCallback, useEffect } from "react";
 import { config, getAuthPortalUrl } from "../config";
-import { pullCloudProfiles, saveCloudProfiles } from "../cloud";
+import { pullCloudProfiles, saveCloudAvatarImage, saveCloudProfiles } from "../cloud";
 import { loadStored, saveStored } from "../storage";
 import { saveLocalAddons } from "../addons";
 import { savePlaylists } from "../iptv";
@@ -170,7 +170,7 @@ export function useProfileSync(store: StoreCore & Pick<ReturnType<typeof useRefr
 }
 
 export function useProfileActions(store: StoreCore & Pick<ReturnType<typeof useRefreshData>, "refreshData">) {
-  const { activeProfileId, activeProfileIdRef, cloudProfilesHydrated, cwSourceRef, profiles, refreshData, setActiveProfileId, setCategories, setContinueWatching, setDeviceCode, setManageMode, setMdblistConnected, setProfiles, setSection, setSimklConnected, setSimklDeviceCode, setToast, setTraktConnected, setView, setWatchedKeys, setWatchlist } = store;
+  const { activeProfileId, activeProfileIdRef, avatarImages, cloudProfilesHydrated, cwSourceRef, profiles, refreshData, setActiveProfileId, setAvatarImages, setCategories, setContinueWatching, setDeviceCode, setManageMode, setMdblistConnected, setProfiles, setSection, setSimklConnected, setSimklDeviceCode, setToast, setTraktConnected, setView, setWatchedKeys, setWatchlist } = store;
   // The cloud save merges into the account's list (saveCloudProfiles), so a list cached
   // in this browser can no longer delete profiles; only [deletedIds] remove one.
   const persistProfiles = useCallback((next: Profile[], activeId: string | null, deletedIds: string[] = []) => {
@@ -259,6 +259,15 @@ export function useProfileActions(store: StoreCore & Pick<ReturnType<typeof useR
     catch (error) { if (removed) throw new ProfileCloudSaveError(removed, error); throw error; }
   }, [profiles, activeProfileId, persistProfiles]);
 
+  /** Save (or, with null, remove) a profile's photo on this device and in the account. */
+  const setProfilePhoto = useCallback(async (profileId: string, image: string | null) => {
+    const next = { ...avatarImages };
+    if (image) next[profileId] = image;
+    else delete next[profileId];
+    setAvatarImages(next);
+    await saveCloudAvatarImage(authClient, profileId, image);
+  }, [avatarImages]);
+
   const switchProfile = useCallback(() => {
     setManageMode(false);
     setView("profiles");
@@ -273,5 +282,5 @@ export function useProfileActions(store: StoreCore & Pick<ReturnType<typeof useR
     }
   }, []);
   const backToProfiles = useCallback(() => setView("profiles"), []);
-  return { persistProfiles, selectProfile, createProfile, updateProfileAction, deleteProfileAction, switchProfile, goToLogin, backToProfiles };
+  return { persistProfiles, selectProfile, createProfile, updateProfileAction, deleteProfileAction, setProfilePhoto, switchProfile, goToLogin, backToProfiles };
 }

@@ -4,7 +4,7 @@ import type { AuthClient } from "./auth";
 import { mergeAddonChanges, recordAddonChanges, type AddonChanges } from "./addonChanges";
 import { mergeWatchlistChanges, mergeWatchlistItems, watchlistChangesStorageKey, watchlistKey, type CloudWatchlistItem as AndroidWatchlistItem, type WatchlistChanges } from "./watchlistChanges";
 import { loadStored, saveStored } from "./storage";
-import { config, hasNetlifyBackendUrl } from "./config";
+import { config, hasAccountBackend } from "./config";
 import { parseHomeServerConnectionJson, serializeHomeServerConnectionJson } from "./homeserver";
 import { jsonRequest } from "./http";
 import { findNextEpisode, type SeasonEpisodesLookup } from "./nextEpisode";
@@ -93,12 +93,12 @@ function canUseBackendSync(auth: AuthClient) {
   // Account sync authenticates with the signed-in user's bearer token. The
   // public app key is only needed to create/refresh a password session, so it
   // must not disable cloud pulls for sessions returned by auth.arvio.tv.
-  return Boolean(auth.session?.accessToken && auth.isNetlifySession && hasNetlifyBackendUrl());
+  return Boolean(auth.session?.accessToken && auth.isNetlifySession && hasAccountBackend());
 }
 
 async function backendRequest<T>(auth: AuthClient, path: string, init: RequestInit = {}) {
   const token = await auth.accessToken();
-  return jsonRequest<T>(`${config.netlifyBackendUrl.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`, {
+  return jsonRequest<T>(`${config.accountBackendUrl.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -1993,6 +1993,20 @@ export async function saveCloudProfiles(
   });
 }
 
+/**
+ * Save or remove one profile's photo in the account (base64 JPEG, Android's
+ * profileAvatarImagesById). The profile's avatarImageVersion is saved with the profile.
+ */
+export async function saveCloudAvatarImage(auth: AuthClient, profileId: string, image: string | null) {
+  if (!auth.session) return;
+  await mutateCloudPayload(auth, (root) => {
+    const images = { ...objectRecord<string>(root.profileAvatarImagesById) };
+    if (image) images[profileId] = image;
+    else delete images[profileId];
+    root.profileAvatarImagesById = images;
+  });
+}
+
 /** Add imported profiles without asserting a stale copy of the account's list. */
 export async function addCloudProfiles(auth: AuthClient, additions: Profile[]): Promise<Profile[]> {
   if (!auth.session) throw new Error("Sign in to your ARVIO account first");
@@ -2199,7 +2213,7 @@ async function sendProgressOperation(auth: AuthClient, userId: string, operation
     // text/plain + token in the body keeps this a CORS "simple" request: no
     // preflight, which keepalive requests on closing pages may not get.
     result = await jsonRequest<{ accepted?: boolean; applied?: boolean; reason?: string }>(
-      `${config.netlifyBackendUrl.replace(/\/+$/, "")}/${PROGRESS_ENDPOINT}`,
+      `${config.accountBackendUrl.replace(/\/+$/, "")}/${PROGRESS_ENDPOINT}`,
       {
         method: "POST",
         keepalive,

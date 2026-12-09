@@ -76,7 +76,7 @@ test('a saved Android IPTV movie survives cloud loading and tracker refresh in i
     streamKey: 'vod-source', updatedAtMs: 200,
   }], 'profile-b': [] } };
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {},
     './http': { jsonRequest: async () => ({ payload }) },
   });

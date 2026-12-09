@@ -33,6 +33,7 @@ if (command === "setup") {
     if (env[name]) errors.push(`Remove ${name}: secrets must stay server-side.`);
   }
   if (env.ARVIO_RESOLVER_URL || env.NEXT_PUBLIC_ARVIO_RESOLVER_URL) console.log("Custom resolver configured: check that it is yours and supports the required API.");
+  if (env.ARVIO_TRUSTED_NETWORK_SYNC === "true") console.log("Shared account enabled: every device that can reach this server gets your profiles and saved credentials without signing in. Keep it on a trusted private network.");
   if (env.ALLOW_PRIVATE_PROXY === "true") console.log("LAN proxy enabled: protect this installation with authentication; never expose it publicly.");
   console.log(`Trakt: ${traktId ? "configured" : "optional, not configured"}. Simkl: ${simklId ? "configured" : "optional, not configured"}.`);
   if (errors.length) {

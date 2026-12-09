@@ -14,7 +14,7 @@ function fixture({ privacy = {}, blocked = false, selfHosted = false, now = Date
   Object.defineProperty(window, 'localStorage', { get() { throw Error('persistent storage must not be used for attribution'); } });
   class Clock extends Date { static now() { return clock; } }
   const module = load('lib/premiumAnalytics.ts', {
-    './config': { config: { selfHosted, paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid' } },
+    './config': { config: { selfHosted, paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } },
     './http': { jsonRequest: async (_url, init) => { requests.push(JSON.parse(init.body)); options.push(init); } }
   }, { window, document: { referrer }, navigator: privacy, Date: Clock });
   const auth = { session: { userId: 'account-a' }, accessToken: async () => 'fixture' };

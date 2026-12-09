@@ -15,7 +15,7 @@ function cloudHarness(initial, disk = storage()) {
   const sent = [];
   const cloud = load('lib/cloud.ts', {
     './storage': disk,
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': { tmdbImageUrl: (_base, path) => path ?? '' },
     './http': { jsonRequest: async (_url, request) => {
       if (request?.method === 'POST') { root = JSON.parse(request.body).payload; sent.push(root); return { accepted: true }; }
@@ -166,7 +166,7 @@ test('late cloud response cannot copy the previous account deletion records to a
   const disk = storage();
   const switchedAuth = authFor('first');
   const cloud = load('lib/cloud.ts', { './storage': disk,
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {}, './http': { jsonRequest: () => response } });
   const pulling = cloud.pullCloudWatchlist(switchedAuth, 'p');
   switchedAuth.session = { userId: 'second', accessToken: 'test' };

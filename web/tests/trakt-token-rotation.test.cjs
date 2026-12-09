@@ -21,7 +21,7 @@ function traktHarness(direct) {
 function cloudHarness(root) {
   let payload = root;
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {},
     './http': { jsonRequest: async (_url, request) => {
       if (request?.method === 'POST') { payload = JSON.parse(request.body).payload; return { accepted: true }; }

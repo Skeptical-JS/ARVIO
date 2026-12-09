@@ -77,19 +77,40 @@ membership gate. It does not alter access rights on `web.arvio.tv`.
 Open `http://localhost:3000` and select/create a local profile. Add your home
 servers, playlists or addons in Settings. Connect trackers if desired.
 
-Profiles, settings, library state and tokens are stored in the browser's site
-storage. This is **not** a central multi-user account server. Each browser/device
-has its own data; clearing site data or changing the hostname/port creates an
-empty local installation. Rebuilding the same origin does not intentionally
+By default, profiles, settings, library state and tokens are stored in the
+browser's site storage. Each browser/device has its own data; clearing site data
+or changing the hostname/port creates an empty local installation. Rebuilding the same origin does not intentionally
 clear it. Preserve your `.env.local` and browser profile securely when backing up.
 A Docker volume does not back up browser-local state.
 
 Trakt and Simkl can synchronize the watched/watchlist information their APIs
 support. Configure the read and write switches in Settings; both can receive
 playback updates independently. They do not synchronize ARVIO profiles, addons,
-IPTV favorites or all application preferences. Independently self-hosted ARVIO
-Cloud is a separate backend deployment/migration project, not part of this
-single-container setup. There is no silent fallback to the official service.
+IPTV favorites or all application preferences. For that, turn on the shared
+server account below. There is no silent fallback to the official service.
+
+### Shared Account on a Trusted Network
+
+If every device that can reach your server is yours (for example, all of them
+are on your Tailscale tailnet), the server can keep **one account that every
+device shares**, the way ARVIO Cloud does. Set this in `.env.local` and
+restart/recreate the server:
+
+```sh
+ARVIO_TRUSTED_NETWORK_SYNC=true
+```
+
+Any browser that opens the server then joins that account automatically, with
+no sign-in, and gets the same profiles, addons, settings, Continue Watching
+progress, watchlist changes, IPTV setup and Trakt/Simkl/MDBList connections.
+Changes from one device appear on the others the next time they open ARVIO or
+return to it (Settings > Account > Sync now pulls them straight away).
+
+- **The first browser to connect brings its data.** If the shared account is still empty and that browser has its own profiles, they (with that browser's settings and addons) become the account's. Every later browser takes the account's data instead and its own local profiles are replaced, exactly as when signing in to ARVIO Cloud. Open the server first on the device with the setup you want to keep.
+- **The network is the access control.** There is no password: anyone who can load the page gets the account, including tracker tokens, debrid keys and playlist logins. Only enable this on a private network such as a tailnet, a WireGuard VPN or your home LAN, or behind a reverse proxy that requires sign-in. Never publish it to the internet.
+- **Where the data lives.** Source installs keep it in `.data/account-sync` (override with `ACCOUNT_SYNC_DIR`); Compose mounts the `account-sync` volume there. The server also keeps a copy of the account per day for the last 7 days in `backups/`. Back the directory up; deleting `identity.json` signs every device out of the account, and they rejoin it on their next visit.
+- **Per-device connections.** As on ARVIO Cloud, WeTrakr and Simkl V2 PIN sessions and Telegram sign-ins stay per browser.
+- Turning the setting off again returns each browser to its own local copy of the data it last had.
 
 The current Watchlist action requires a connected Trakt, Simkl or MDBList
 account. Home-server libraries and local playback progress do not require an
@@ -139,7 +160,7 @@ docker compose --env-file .env.local logs --tail=100 arvio
 - **Empty built-in catalogs:** run the checker and verify your TMDB v3 key. Inspect `/api/tmdb/*` responses for a provider error. Other integrations do not replace the TMDB key.
 - **Tracker not configured:** add your own client credentials and restart/recreate the server. Check that your reverse proxy permits `/api/selfhost-config` on the same origin and does not cache it. Reconnect the tracker if you changed its application/client ID.
 - **LAN server blocked:** review the trusted-network instructions above. Do not disable safeguards on a public instance.
-- **New browser has no profiles:** expected in local mode; it is not cross-device Cloud sync.
+- **New browser has no profiles:** expected in local mode. Turn on `ARVIO_TRUSTED_NETWORK_SYNC` (see Shared Account on a Trusted Network) to share one account between your devices. If it is on, check that the browser opens the same address and that your reverse proxy forwards `/api/account/*` and `/api/selfhost-config` without caching them.
 - **Black picture or unsupported source:** consult the source compatibility warning. Self-hosting does not add missing hardware decoders or universally support Dolby Vision/DRM.
 
 Before sharing logs, remove API keys, account tokens, playlist passwords and

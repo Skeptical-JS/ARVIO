@@ -91,6 +91,12 @@ own watched/watchlist data when connected, but they do not sync ARVIO profiles,
 IPTV settings, addons or the complete app state. Clearing browser site data
 removes local data. The Docker filesystem is not a backup of browser profiles.
 
+If every device that can reach the server is yours (a Tailscale tailnet, a VPN,
+your home LAN), set `ARVIO_TRUSTED_NETWORK_SYNC=true` and the server keeps one
+shared account like ARVIO Cloud: every browser that opens it gets the same
+profiles, addons, settings, progress and tracker connections, without signing
+in. See [Shared Account on a Trusted Network](docs/SELF-HOSTING.md#shared-account-on-a-trusted-network).
+
 SIMKL V2 access/refresh tokens are the exception to browser-local storage: they
 stay encrypted on the server, linked to a profile-specific HttpOnly cookie.
 Compose persists these sessions in the `simkl-sessions` volume across container
