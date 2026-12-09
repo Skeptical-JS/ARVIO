@@ -36,7 +36,9 @@ async function handler(request: NextRequest, context: { params: Promise<{ path: 
     const userToken = request.headers.get("x-user-token");
     if (userToken) headers["x-user-token" as keyof HeadersInit] = userToken;
   } else if (traktClientId) {
-    target = new URL(`https://api.trakt.tv/${path.join("/")}`);
+    // Trakt serves every OAuth route (device code, token, refresh, revoke) from auth.trakt.tv.
+    const host = normalizedPath.startsWith("oauth/") ? "auth.trakt.tv" : "api.trakt.tv";
+    target = new URL(`https://${host}/${normalizedPath}`);
     input.searchParams.forEach((value, key) => target.searchParams.set(key, value));
     headers = {
       "content-type": "application/json",

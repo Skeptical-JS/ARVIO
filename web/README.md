@@ -68,7 +68,7 @@ on your network or the internet.
 | Integration | Where to configure | Required? |
 | --- | --- | --- |
 | TMDB | `TMDB_API_KEY` in `.env.local`; use the v3 API key, not the bearer token | For built-in movie/show metadata |
-| Trakt | `TRAKT_CLIENT_ID` and `TRAKT_CLIENT_SECRET`, then connect in Settings | Optional |
+| Trakt | `TRAKT_CLIENT_ID` from a Trakt Development app, then connect in Settings | Optional; no secret needed |
 | Simkl | `SIMKL_V2_CLIENT_ID`, then connect in Settings; retain V1 ID/secret only for existing V1 connections | Optional; V2 PIN login needs no secret |
 | MDBList | Enter your own key in Settings > Accounts | Optional |
 | Telegram | `NEXT_PUBLIC_TELEGRAM_API_ID` and `NEXT_PUBLIC_TELEGRAM_API_HASH`, then connect your account | Optional |

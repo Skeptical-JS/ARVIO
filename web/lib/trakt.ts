@@ -602,7 +602,9 @@ export class TraktClient {
   }
 
   private async directTrakt<T>(path: string, init: RequestInit, timeoutMs = 15_000) {
-    const target = new URL(`https://api.trakt.tv/${path.replace(/^\/+/, "")}`);
+    const relative = path.replace(/^\/+/, "");
+    const host = relative.startsWith("oauth/") ? "auth.trakt.tv" : "api.trakt.tv";
+    const target = new URL(`https://${host}/${relative}`);
     const headers = new Headers(init.headers ?? {});
     const userToken = headers.get("x-user-token");
     headers.delete("x-user-token");
