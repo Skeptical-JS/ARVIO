@@ -1307,6 +1307,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         }
     }
 
+    // Offline downloads: read the file straight from storage, never through the playback cache
+    // (that would copy a whole film into it) or the HTTP-only factories above.
+    val localFileProgressiveFactory = remember(fileCapableDataSourceFactory, audioTapExtractorsFactory) {
+        ProgressiveMediaSource.Factory(fileCapableDataSourceFactory, audioTapExtractorsFactory)
+    }
+
     val iptvVodMediaSources = remember(playbackHttpClient, audioTapExtractorsFactory) {
         IptvVodMediaSources(context, playbackHttpClient, OkHttpProvider.userAgent, audioTapExtractorsFactory)
     }
@@ -2017,6 +2023,11 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             return@LaunchedEffect
         }
         val url = uiState.selectedStreamUrl
+        if (url?.startsWith("file:", ignoreCase = true) == true) {
+            // The seek-preview worker fetches over HTTP; downloaded files have no thumbnails yet.
+            seekPreviewProvider.configure(null)
+            return@LaunchedEffect
+        }
         val selected = uiState.selectedStream
         val headers = selected?.behaviorHints?.proxyHeaders?.request.orEmpty().safePlaybackHeaders()
         val lowerUrl = url?.lowercase().orEmpty()
@@ -2819,7 +2830,10 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         val url = uiState.selectedStreamUrl
         if (BuildConfig.DEBUG) {
         }
-        if (url != null && uiState.externalPlayer && !args.isLiveStream && !externalPlayerHandled) {
+        // Downloaded files stay in the built-in player: other apps can't open ARVIO's file:// paths.
+        if (url != null && uiState.externalPlayer && !args.isLiveStream && !externalPlayerHandled &&
+            !url.startsWith("file:", ignoreCase = true)
+        ) {
             externalPlayerHandled = true
             val headers = uiState.selectedStream?.behaviorHints?.proxyHeaders?.request.orEmpty().safePlaybackHeaders()
             val title = listOfNotNull(uiState.title.takeIf { it.isNotBlank() }, uiState.episodeTitle?.takeIf { it.isNotBlank() })
@@ -2984,6 +2998,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             if (isHlsStream || isDashStream) adaptiveRetry!! else progressiveRetry!!
                         )
                     }.createMediaSource(mediaItem)
+                urlLower.startsWith("file:") ->
+                    localFileProgressiveFactory.createMediaSource(mediaItem)
                 isHlsStream ->
                     hlsFactory.createMediaSource(mediaItem)
                 isDashStream ->

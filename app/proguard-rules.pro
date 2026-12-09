@@ -79,6 +79,9 @@
 -keep class com.arflix.tv.data.model.** { *; }
 -keep class com.arflix.tv.data.api.** { *; }
 
+# Offline downloads are persisted through Gson.
+-keep class com.arflix.tv.download.OfflineDownload { *; }
+
 # Calendar's persisted schedule is read through Gson, including after app updates.
 -keep class com.arflix.tv.data.repository.CalendarTvSchedule { *; }
 

@@ -132,6 +132,7 @@ sealed class Screen(val route: String) {
         }
     }
     data object TelegramSettings : Screen("telegram_settings")
+    data object Downloads : Screen("downloads")
     data object ProfileSelection : Screen("profile_selection")
 
     data object Details : Screen("details/{mediaType}/{mediaId}?initialSeason={initialSeason}&initialEpisode={initialEpisode}&autoPlay={autoPlay}") {
@@ -601,6 +602,7 @@ fun AppNavigation(
                     onNavigateToTv = { navigateTopLevel(Screen.Tv.createRoute()) },
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTelegramSettings = { navController.navigate(Screen.TelegramSettings.route) },
+                    onNavigateToDownloads = { navController.navigate(Screen.Downloads.route) },
                     onSwitchProfile = {
                         onSwitchProfile()
                         navController.navigateToProfileSelection()
@@ -620,6 +622,35 @@ fun AppNavigation(
         // Telegram settings screen
         composable(Screen.TelegramSettings.route) {
             TelegramSettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        // Offline downloads (GitHub APK, phones and tablets): plays files without a connection.
+        composable(Screen.Downloads.route) {
+            val profileId = currentProfile?.id
+            if (profileId == null) {
+                androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
+            com.arflix.tv.ui.screens.downloads.DownloadsScreen(
+                profileId = profileId,
+                onPlay = { download ->
+                    val path = download.filePath ?: return@DownloadsScreen
+                    navController.navigate(
+                        Screen.Player.createRoute(
+                            mediaType = download.mediaType,
+                            mediaId = download.mediaId,
+                            seasonNumber = download.displaySeason,
+                            episodeNumber = download.displayEpisode,
+                            tmdbSeasonNumber = download.tmdbSeason,
+                            tmdbEpisodeNumber = download.tmdbEpisode,
+                            imdbId = download.imdbId,
+                            streamUrl = android.net.Uri.fromFile(java.io.File(path)).toString(),
+                            preferredSourceName = download.sourceLabel.ifBlank { null },
+                        )
+                    )
+                },
+                onBack = { navController.popBackStack() }
+            )
         }
 
         // Profile selection screen

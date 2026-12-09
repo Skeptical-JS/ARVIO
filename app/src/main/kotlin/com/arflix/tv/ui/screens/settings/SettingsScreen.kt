@@ -626,6 +626,7 @@ fun SettingsScreen(
     onNavigateToTv: () -> Unit = {},
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTelegramSettings: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onBack: () -> Unit = {},
     onSubPageChanged: (Boolean) -> Unit = {}
@@ -2106,6 +2107,7 @@ fun SettingsScreen(
                 onBrowseCommunityAddonsClick = { showCommunityAddons = true },
                 openCustomUserAgentDialog = { showCustomUserAgentDialog = true },
                 onNavigateToTelegram = onNavigateToTelegramSettings,
+                onNavigateToDownloads = onNavigateToDownloads,
                 onDisconnectCloud = { showCloudDisconnectConfirm = true },
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
             )
@@ -4890,6 +4892,7 @@ private fun MobileSettingsLayout(
     onBrowseCommunityAddonsClick: () -> Unit,
     openCustomUserAgentDialog: () -> Unit = {},
     onNavigateToTelegram: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
     onDisconnectCloud: () -> Unit = {},
     onDisconnectTrakt: () -> Unit = {}
 ) {
@@ -5049,7 +5052,8 @@ private fun MobileSettingsLayout(
                 openAudioLanguagePicker = openAudioLanguagePicker,
                 openSecondaryAudioPicker = openSecondaryAudioPicker,
                 onSwitchProfile = onSwitchProfile,
-                onNavigateToTelegram = onNavigateToTelegram
+                onNavigateToTelegram = onNavigateToTelegram,
+                onNavigateToDownloads = onNavigateToDownloads
             )
         }
 
@@ -5198,7 +5202,8 @@ private fun MobileSettingsMainPage(
     openAudioLanguagePicker: () -> Unit,
     openSecondaryAudioPicker: () -> Unit,
     onSwitchProfile: () -> Unit,
-    onNavigateToTelegram: () -> Unit = {}
+    onNavigateToTelegram: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showCredits by remember { mutableStateOf(false) }
@@ -5215,6 +5220,22 @@ private fun MobileSettingsMainPage(
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        if (BuildConfig.OFFLINE_DOWNLOADS_ENABLED) {
+            item(contentType = "SettingsScreen.downloads") {
+                MobileSettingsCategory(title = stringResource(R.string.downloads_title)) {
+                    MobileSettingsRow(
+                        icon = Icons.Default.Download,
+                        title = stringResource(R.string.downloads_title),
+                        subtitle = stringResource(R.string.downloads_settings_desc),
+                        value = null,
+                        isToggle = false,
+                        isFocused = false,
+                        showDivider = false,
+                        onClick = onNavigateToDownloads
+                    )
+                }
+            }
+        }
         item(contentType = "SettingsScreen.item") {
             MobileSettingsCategory(title = stringResource(R.string.settings_section_languages)) {
                 MobileSettingsRow(

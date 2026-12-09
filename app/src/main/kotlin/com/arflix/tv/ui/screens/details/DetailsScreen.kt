@@ -1145,6 +1145,11 @@ fun DetailsScreen(
             if (youTubeRowLabel == null) withTelegram
             else withTelegram + YOUTUBE_SEARCH_ROW.copy(source = youTubeRowLabel)
         }
+        // Offline downloads: GitHub APK only, on phones and tablets, for a signed-in profile.
+        val downloadProfileId = currentProfile?.id?.takeIf {
+            com.arflix.tv.download.OfflineDownloadService.isAvailable && LocalDeviceType.current.isTouchDevice()
+        }
+        var pendingDownload by remember { mutableStateOf<com.arflix.tv.data.model.StreamSource?>(null) }
         StreamSelector(
             isVisible = showStreamSelector,
             streams = selectorStreams,
@@ -1216,11 +1221,73 @@ fun DetailsScreen(
                     stream.iptvSourceId
                 )
             },
+            onDownload = downloadProfileId?.let {
+                { stream: com.arflix.tv.data.model.StreamSource ->
+                    if (isPendingDebridStream(stream)) {
+                        viewModel.showToast(context.getString(R.string.details_toast_debrid_downloading), ToastType.ERROR)
+                    } else if (!com.arflix.tv.download.isDownloadableSource(stream)) {
+                        viewModel.showToast(context.getString(R.string.download_not_available), ToastType.ERROR)
+                    } else {
+                        pendingDownload = stream
+                    }
+                }
+            },
             onClose = {
                 showStreamSelector = false
                 try { focusRequester.requestFocus() } catch (_: Exception) {}
             }
         )
+
+        // Offline download: confirm, then queue it with everything the Downloads list and the
+        // player need to work without a connection.
+        pendingDownload?.let { stream ->
+            val identity = uiState.streamsEpisodeIdentity
+                ?: uiState.episodes.firstOrNull { it.identity == selectedEpisodeIdentity }?.identity
+                ?: uiState.episodes.getOrNull(episodeIndex)?.identity
+            val episode = identity?.let { id -> uiState.episodes.firstOrNull { it.identity == id } }
+            val isTv = mediaType == MediaType.TV
+            val profileId = downloadProfileId.orEmpty()
+            val downloadId = com.arflix.tv.download.offlineDownloadId(
+                profileId, mediaType, mediaId,
+                identity?.tmdbSeason.takeIf { isTv }, identity?.tmdbEpisode.takeIf { isTv }
+            )
+            val download = com.arflix.tv.download.OfflineDownload(
+                id = downloadId,
+                profileId = profileId,
+                mediaType = mediaType,
+                mediaId = mediaId,
+                imdbId = uiState.imdbId,
+                title = uiState.item?.title.orEmpty(),
+                episodeTitle = episode?.name?.takeIf { isTv },
+                displaySeason = identity?.displaySeason.takeIf { isTv },
+                displayEpisode = identity?.displayEpisode.takeIf { isTv },
+                tmdbSeason = identity?.tmdbSeason.takeIf { isTv },
+                tmdbEpisode = identity?.tmdbEpisode.takeIf { isTv },
+                posterUrl = uiState.item?.image?.takeIf { it.isNotBlank() },
+                stream = stream,
+                sourceLabel = listOf(stream.quality, stream.addonName).filter { it.isNotBlank() }.joinToString(" · "),
+                totalBytes = stream.sizeBytes ?: stream.behaviorHints?.videoSize ?: 0L,
+                createdAt = System.currentTimeMillis(),
+            )
+            val alreadyDownloaded = remember(downloadId) {
+                com.arflix.tv.download.OfflineDownloadStore.get(context, downloadId) != null
+            }
+            com.arflix.tv.ui.screens.downloads.DownloadConfirmDialog(
+                stream = stream,
+                title = download.displayName,
+                alreadyDownloaded = alreadyDownloaded,
+                onConfirm = {
+                    pendingDownload = null
+                    showStreamSelector = false
+                    if (com.arflix.tv.download.OfflineDownloadService.enqueue(context, download)) {
+                        viewModel.showToast(context.getString(R.string.download_started, download.displayName), ToastType.SUCCESS)
+                    } else {
+                        viewModel.showToast(context.getString(R.string.download_start_failed), ToastType.ERROR)
+                    }
+                },
+                onDismiss = { pendingDownload = null }
+            )
+        }
 
         // Episode Context Menu
         contextMenuEpisode?.let { heldEpisode ->

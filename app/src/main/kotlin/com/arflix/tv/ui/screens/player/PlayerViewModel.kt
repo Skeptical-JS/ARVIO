@@ -1083,7 +1083,9 @@ class PlayerViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(streamLoadPhase = PlayerMessage.Res(R.string.player_phase_preparing_stream))
                 }
                 val resolvedProvidedStream = preResolvedHubStream ?: providedStream?.let { stream ->
-                    runCatching { streamRepository.resolveStreamForPlayback(stream) }.getOrNull() ?: stream
+                    // A downloaded file on this device needs no add-on or debrid resolving.
+                    if (stream.url?.startsWith("file:", ignoreCase = true) == true) stream
+                    else runCatching { streamRepository.resolveStreamForPlayback(stream) }.getOrNull() ?: stream
                 }
                 val resolvedProvidedUrl = resolvedProvidedStream?.url
                     ?: if (isMagnet) null else effectiveProvidedStreamUrl
