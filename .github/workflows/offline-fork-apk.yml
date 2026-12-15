@@ -3,10 +3,14 @@ name: Offline downloads APK (fork)
 # Builds the GitHub APK with offline downloads for a personal fork. It installs next to the
 # official app (as com.arvio.tv.beta) and never self-updates to the official release.
 #
-# Optional repository secrets (Settings > Secrets and variables > Actions):
+# Required repository secret (Settings > Secrets and variables > Actions):
+#   TMDB_API_KEY                           your own TMDB v3 API key: titles, artwork and the IMDb
+#                                          ids add-ons such as Torrentio search by
+#
+# Optional repository secrets:
 #   TRAKT_CLIENT_ID, TRAKT_CLIENT_SECRET   your own Trakt API app, for Trakt sign-in
 #   TELEGRAM_API_ID, TELEGRAM_API_HASH     your own my.telegram.org app, for Telegram sources
-#   TMDB_API_KEY, MDBLIST_CLIENT_ID        direct-call fallbacks
+#   MDBLIST_CLIENT_ID
 #   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
 #                                          a fixed signing key, so each new APK installs as an
 #                                          update; without it every build needs a reinstall
@@ -60,6 +64,12 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
         run: |
+          # The app calls TMDB directly; without a key no title gets an IMDb id, so add-ons
+          # such as Torrentio find no streams.
+          if [ -z "$TMDB_API_KEY" ]; then
+            echo "::error::Add your TMDB API key as the TMDB_API_KEY repository secret (free at themoviedb.org > Settings > API). Without it titles get no IMDb id and add-ons such as Torrentio return no streams."
+            exit 1
+          fi
           cp secrets.defaults.properties secrets.properties
           for key in TMDB_API_KEY TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET TELEGRAM_API_ID TELEGRAM_API_HASH MDBLIST_CLIENT_ID; do
             value="${!key}"
