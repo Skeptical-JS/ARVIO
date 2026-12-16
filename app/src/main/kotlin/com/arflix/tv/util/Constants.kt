@@ -1,6 +1,7 @@
 package com.arflix.tv.util
 
 import com.arflix.tv.BuildConfig
+import com.arflix.tv.data.selfhost.SelfHostServer
 
 /**
  * Application constants.
@@ -15,8 +16,20 @@ object Constants {
     val APP_ANON_KEY: String get() = BuildConfig.APP_ANON_KEY
     val NETLIFY_BACKEND_URL: String
         get() = BuildConfig.NETLIFY_BACKEND_URL.trim().trimEnd('/')
+    /**
+     * True when sign-in and account sync go through the ARVIO Cloud account API: on ARVIO Cloud, or
+     * on a self-hosted ARVIO server (SelfHostServer), which serves the same API.
+     */
     val USE_NETLIFY_CLOUD_SYNC: Boolean
-        get() = BuildConfig.ENABLE_NETLIFY_CLOUD_SYNC && (NETLIFY_BACKEND_URL.startsWith("https://") || NETLIFY_BACKEND_URL.startsWith("http://"))
+        get() = SelfHostServer.isActive ||
+            (BuildConfig.ENABLE_NETLIFY_CLOUD_SYNC && (NETLIFY_BACKEND_URL.startsWith("https://") || NETLIFY_BACKEND_URL.startsWith("http://")))
+
+    /**
+     * Sign-in and account sync: the self-hosted server's account API when one is set, else ARVIO
+     * Cloud. Everything else below (TMDB proxy, TV sign-in, Discord, usage events) stays on ARVIO Cloud.
+     */
+    private val ACCOUNT_API_BASE: String
+        get() = SelfHostServer.accountApiBase() ?: NETLIFY_BACKEND_URL
 
     // Edge Function proxy URLs used by backend/proxy-capable flows.
     val TMDB_PROXY_URL: String get() = "$NETLIFY_BACKEND_URL/tmdb-proxy"
@@ -27,14 +40,14 @@ object Constants {
     val TV_AUTH_COMPLETE_URL: String get() = "$NETLIFY_BACKEND_URL/tv-auth-complete"
     val DISCORD_AUTH_START_URL: String get() = "$NETLIFY_BACKEND_URL/discord-auth-start"
     val DISCORD_AUTH_STATUS_URL: String get() = "$NETLIFY_BACKEND_URL/discord-auth-status"
-    val AUTH_LOGIN_URL: String get() = "$NETLIFY_BACKEND_URL/auth-login"
-    val AUTH_REFRESH_URL: String get() = "$NETLIFY_BACKEND_URL/auth-refresh"
+    val AUTH_LOGIN_URL: String get() = "$ACCOUNT_API_BASE/auth-login"
+    val AUTH_REFRESH_URL: String get() = "$ACCOUNT_API_BASE/auth-refresh"
     val AUTH_PASSWORD_START_URL: String get() = "$NETLIFY_BACKEND_URL/auth-password-start"
     val CLOUD_AUTH_EMAIL_URL: String get() = "$NETLIFY_BACKEND_URL/cloud-auth-email"
-    val NETLIFY_ACCOUNT_SYNC_PULL_URL: String get() = "$NETLIFY_BACKEND_URL/account-sync-pull"
-    val NETLIFY_ACCOUNT_SYNC_PUSH_URL: String get() = "$NETLIFY_BACKEND_URL/account-sync-push"
-    val NETLIFY_ACCOUNT_SYNC_CURSOR_URL: String get() = "$NETLIFY_BACKEND_URL/account-sync-cursor"
-    val NETLIFY_ACCOUNT_SYNC_DELTA_URL: String get() = "$NETLIFY_BACKEND_URL/account-sync-delta"
+    val NETLIFY_ACCOUNT_SYNC_PULL_URL: String get() = "$ACCOUNT_API_BASE/account-sync-pull"
+    val NETLIFY_ACCOUNT_SYNC_PUSH_URL: String get() = "$ACCOUNT_API_BASE/account-sync-push"
+    val NETLIFY_ACCOUNT_SYNC_CURSOR_URL: String get() = "$ACCOUNT_API_BASE/account-sync-cursor"
+    val NETLIFY_ACCOUNT_SYNC_DELTA_URL: String get() = "$ACCOUNT_API_BASE/account-sync-delta"
     val APP_USAGE_EVENT_URL: String get() = "$NETLIFY_BACKEND_URL/app-usage-event"
 
     // API base URLs.

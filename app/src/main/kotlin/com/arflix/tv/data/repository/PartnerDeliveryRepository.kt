@@ -123,7 +123,11 @@ class PartnerDeliveryRepository @Inject constructor(
                     mutableAcknowledgedRevision.value = 0
                 }
                 mutableStatus.value = "Not connected"
-                if (accountId == null || !Constants.USE_NETLIFY_CLOUD_SYNC) return@collectLatest
+                // Partner delivery is an ARVIO Cloud service: a self-hosted server's session is not
+                // an ARVIO Cloud account, and its token must not be sent there.
+                if (accountId == null || !Constants.USE_NETLIFY_CLOUD_SYNC ||
+                    com.arflix.tv.data.selfhost.SelfHostServer.isActive
+                ) return@collectLatest
                 var retryMillis = 30_000L
                 val key = withContext(Dispatchers.IO) {
                     val prefs = context.getSharedPreferences("partner_devices", Context.MODE_PRIVATE)

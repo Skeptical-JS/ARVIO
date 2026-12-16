@@ -632,6 +632,9 @@ fun SettingsScreen(
     onSubPageChanged: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // "Use my own server": a self-hosted ARVIO server instead of ARVIO Cloud.
+    val selfHostViewModel: com.arflix.tv.ui.screens.selfhost.SelfHostServerViewModel = hiltViewModel()
+    val selfHostUiState by selfHostViewModel.uiState.collectAsStateWithLifecycle()
     // Back from Android's "install unknown apps" screen: continue the update install.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         viewModel.continueInstallAfterPermission()
@@ -1156,6 +1159,7 @@ fun SettingsScreen(
         uiState.aiKeyServerState.isActive ||
         uiState.showCloudPairDialog ||
         uiState.showCloudEmailPasswordDialog ||
+        selfHostUiState.isDialogOpen ||
         uiState.traktCode != null ||
         uiState.weTrakrCode != null ||
         uiState.simklUserCode != null ||
@@ -3528,9 +3532,19 @@ fun SettingsScreen(
                 onDismiss = { viewModel.closeCloudEmailPasswordDialog() },
                 onSignIn = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = false) },
                 onCreateAccount = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = true) },
-                onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) }
+                onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) },
+                onUseOwnServer = {
+                    viewModel.closeCloudEmailPasswordDialog()
+                    selfHostViewModel.openConnectDialog()
+                }
             )
         }
+
+        // Connected to a self-hosted server: go on to the profile picker, as after an ARVIO Cloud sign-in.
+        com.arflix.tv.ui.screens.selfhost.SelfHostServerDialogs(
+            viewModel = selfHostViewModel,
+            onConnected = onSwitchProfile
+        )
 
         if (uiState.showCloudPairDialog) {
             CloudPairModal(
@@ -6390,6 +6404,11 @@ private fun MobileCloudAccountSubPage(
     val catalogsCount = uiState.catalogs.size
     val addonsCount = stremioAddons.size
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
+    // Same instance as SettingsScreen's, which shows its dialogs.
+    val selfHostViewModel: com.arflix.tv.ui.screens.selfhost.SelfHostServerViewModel = hiltViewModel()
+    val selfHostUiState by selfHostViewModel.uiState.collectAsStateWithLifecycle()
+    val selfHostUrl = selfHostUiState.serverUrl
+    var showSelfHostDisconnectConfirm by remember { mutableStateOf(false) }
 
     // Section 1: SYNC STATS (2x2 chip grid like Tracking Integrations)
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -6464,9 +6483,51 @@ private fun MobileCloudAccountSubPage(
         )
     }
 
+    if (showSelfHostDisconnectConfirm) {
+        AccountDisconnectConfirmDialog(
+            title = stringResource(R.string.selfhost_disconnect_confirm_title),
+            description = stringResource(R.string.selfhost_disconnect_confirm_desc),
+            onConfirm = {
+                showSelfHostDisconnectConfirm = false
+                selfHostViewModel.disconnect()
+            },
+            onDismiss = { showSelfHostDisconnectConfirm = false }
+        )
+    }
+
     // Section 2: ACCOUNT PROFILE & STATUS
     MobileSettingsCategory(title = stringResource(R.string.cloud_account).uppercase()) {
-        if (uiState.isLoggedIn) {
+        if (uiState.isLoggedIn && selfHostUrl != null) {
+            // Signed in to a self-hosted ARVIO server instead of ARVIO Cloud.
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_syncing_with, selfHostUrl),
+                subtitle = stringResource(R.string.selfhost_syncing_desc),
+                value = "",
+                isFocused = false,
+                showDivider = true,
+                onClick = {}
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.SwitchAccount,
+                title = stringResource(R.string.switch_profile),
+                subtitle = "",
+                value = "",
+                isFocused = false,
+                showDivider = true,
+                onClick = onSwitchProfile
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.LinkOff,
+                iconTint = androidx.compose.ui.graphics.Color(0xFFFF5252),
+                title = stringResource(R.string.selfhost_disconnect),
+                subtitle = stringResource(R.string.selfhost_disconnect_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { showSelfHostDisconnectConfirm = true }
+            )
+        } else if (uiState.isLoggedIn) {
             MobileSettingsRow(
                 icon = Icons.Default.Person,
                 title = uiState.accountEmail ?: stringResource(R.string.cloud_account),
@@ -6492,8 +6553,18 @@ private fun MobileCloudAccountSubPage(
                 subtitle = stringResource(R.string.settings_sign_out_desc),
                 value = "",
                 isFocused = false,
-                showDivider = false,
+                showDivider = true,
                 onClick = { showSignOutConfirmDialog = true }
+            )
+            // Leaves ARVIO Cloud for a self-hosted server; this device's data comes along.
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_use_own_server),
+                subtitle = stringResource(R.string.selfhost_use_own_server_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { selfHostViewModel.openConnectDialog() }
             )
         } else {
             MobileSettingsRow(
@@ -6502,8 +6573,17 @@ private fun MobileCloudAccountSubPage(
                 subtitle = stringResource(R.string.settings_cloud_signin_sub),
                 value = "",
                 isFocused = false,
-                showDivider = false,
+                showDivider = true,
                 onClick = { viewModel.openCloudEmailPasswordDialog() }
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_use_own_server),
+                subtitle = stringResource(R.string.selfhost_use_own_server_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { selfHostViewModel.openConnectDialog() }
             )
         }
     }
@@ -6548,8 +6628,8 @@ private fun MobileCloudAccountSubPage(
         )
     }
 
-    // Section 4: ACCOUNT SECURITY & DELETION
-    MobileSettingsCategory(title = stringResource(R.string.settings_section_account_security)) {
+    // Section 4: ACCOUNT SECURITY & DELETION (ARVIO Cloud accounts only)
+    if (selfHostUrl == null) MobileSettingsCategory(title = stringResource(R.string.settings_section_account_security)) {
         MobileSettingsRow(
             icon = Icons.Default.Delete,
             title = stringResource(R.string.settings_account_data_deletion),

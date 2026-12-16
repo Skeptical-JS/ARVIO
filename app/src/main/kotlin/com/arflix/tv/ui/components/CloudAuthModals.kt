@@ -97,7 +97,9 @@ fun CloudEmailPasswordModal(
     onDismiss: () -> Unit,
     onSignIn: () -> Unit,
     onCreateAccount: () -> Unit,
-    onOpenPrivacy: () -> Unit = {}
+    onOpenPrivacy: () -> Unit = {},
+    // Shown as "Use my own server" when set: sign in to a self-hosted ARVIO server instead.
+    onUseOwnServer: (() -> Unit)? = null
 ) {
     val touchDevice = LocalDeviceType.current.isTouchDevice()
     val context = LocalContext.current
@@ -115,7 +117,7 @@ fun CloudEmailPasswordModal(
         }
     }
 
-    // Focus order: 0 email, 1 password, 2 cancel, 3 sign in, 4 create, 5 privacy
+    // Focus order: 0 email, 1 password, 2 cancel, 3 sign in, 4 create, 5 privacy, 6 own server
     var focusedIndex by remember { mutableIntStateOf(0) }
     val emailRequester = remember { FocusRequester() }
     val passwordRequester = remember { FocusRequester() }
@@ -161,6 +163,7 @@ fun CloudEmailPasswordModal(
                                         1 -> 0
                                         2, 3, 4 -> 1
                                         5 -> 3
+                                        6 -> 5
                                         else -> focusedIndex
                                     }
                                     true
@@ -170,6 +173,7 @@ fun CloudEmailPasswordModal(
                                         0 -> 1
                                         1 -> 2
                                         2, 3, 4 -> 5
+                                        5 -> if (onUseOwnServer != null) 6 else 5
                                         else -> focusedIndex
                                     }
                                     true
@@ -196,6 +200,7 @@ fun CloudEmailPasswordModal(
                                         3 -> { onSignIn(); true }
                                         4 -> { onCreateAccount(); true }
                                         5 -> { effectiveOpenPrivacy(); true }
+                                        6 -> { onUseOwnServer?.invoke(); true }
                                         else -> false
                                     }
                                 }
@@ -385,6 +390,28 @@ fun CloudEmailPasswordModal(
                         style = ArflixTypography.button,
                         color = if (focusedIndex == 5) TextPrimary else TextSecondary
                     )
+                }
+
+                if (onUseOwnServer != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onUseOwnServer)
+                            .border(
+                                width = if (focusedIndex == 6) 2.dp else 1.dp,
+                                color = if (focusedIndex == 6) Pink else Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.selfhost_use_own_server),
+                            style = ArflixTypography.button,
+                            color = if (focusedIndex == 6) TextPrimary else TextSecondary
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
