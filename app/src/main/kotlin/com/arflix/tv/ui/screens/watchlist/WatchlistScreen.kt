@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
+import com.arflix.tv.util.isLibraryTabVisible
 import com.arflix.tv.ui.components.mobilePressScale
 import com.arflix.tv.ui.components.SkeletonBox
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -98,7 +100,26 @@ import com.arflix.tv.ui.theme.BackgroundDark
 import com.arflix.tv.ui.theme.BackgroundElevated
 import java.time.LocalDate
 
-internal enum class LibrarySection(val label: String) { WATCHLISTS("Watchlists"), LISTS("My lists"), SERVERS("Homeserver"), CALENDAR("Calendar") }
+/** [id] is what a profile's show/hide choice for the tab is stored under, see [com.arflix.tv.util.libraryTabsKey]. */
+internal enum class LibrarySection(val label: String, val id: String) {
+    WATCHLISTS("Watchlists", "watchlists"), LISTS("My lists", "lists"), SERVERS("Homeserver", "servers"),
+    DOWNLOADS("Downloads", "downloads"), CALENDAR("Calendar", "calendar")
+}
+@Composable
+internal fun LibrarySection.title(): String =
+    if (this == LibrarySection.DOWNLOADS) stringResource(R.string.downloads_title) else tr(label)
+/**
+ * The tabs the Library shows: the profile's choices, else the defaults (Homeserver only with a
+ * connected server). [forceCalendar] keeps Calendar when the Library was opened on it. Never empty.
+ */
+internal fun libraryVisibleSections(
+    choices: Map<String, Boolean>,
+    hasHomeServer: Boolean,
+    downloadsAvailable: Boolean,
+    forceCalendar: Boolean = false,
+): List<LibrarySection> = LibrarySection.entries.filter {
+    isLibraryTabVisible(it.id, choices, hasHomeServer, downloadsAvailable) || (forceCalendar && it == LibrarySection.CALENDAR)
+}.ifEmpty { listOf(LibrarySection.WATCHLISTS) }
 internal val LibraryTabsTopInset = AppTopBarHeight - 8.dp
 @OptIn(ExperimentalFoundationApi::class)
 private object LibraryTvBringIntoViewSpec : BringIntoViewSpec {
@@ -115,7 +136,7 @@ internal fun librarySources(sources: List<WatchlistSourceItem>, section: Library
         LibrarySection.WATCHLISTS -> it is WatchlistSourceItem.MyWatchlist || (it is WatchlistSourceItem.TrackerList && !it.isPersonalCollection())
         LibrarySection.LISTS -> it.isPersonalCollection()
         LibrarySection.SERVERS -> it is WatchlistSourceItem.HomeServer
-        LibrarySection.CALENDAR -> false
+        LibrarySection.DOWNLOADS, LibrarySection.CALENDAR -> false
     } }
 
 @OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -134,6 +155,7 @@ fun WatchlistScreen(
     onCalendarRefresh: () -> Unit = {},
     calendarViewModel: ReleaseCalendarViewModel? = null,
     onCalendarOpenRelease: ((com.arflix.tv.data.model.CalendarRelease) -> Unit)? = null,
+    onPlayDownload: (com.arflix.tv.download.OfflineDownload) -> Unit = {},
     openCalendar: Boolean = false
 ) {
     val rawState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -148,8 +170,22 @@ fun WatchlistScreen(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val poster = rememberCardLayoutMode() == CardLayoutMode.POSTER
     val scrollScope = rememberCoroutineScope()
-    var section by rememberSaveable(openCalendar) { mutableStateOf(if (openCalendar) LibrarySection.CALENDAR else LibrarySection.WATCHLISTS) }
+    val tabChoices by viewModel.libraryTabChoices.collectAsStateWithLifecycle()
+    val hasHomeServer by viewModel.hasHomeServer.collectAsStateWithLifecycle()
+    // Downloads exist in the GitHub APK on phones and tablets, and belong to a profile.
+    val downloadsAvailable = touch && com.arflix.tv.download.OfflineDownloadService.isAvailable && currentProfile != null
+    val visibleSections = remember(tabChoices, hasHomeServer, downloadsAvailable, openCalendar) {
+        libraryVisibleSections(tabChoices, hasHomeServer, downloadsAvailable, forceCalendar = openCalendar)
+    }
+    var chosenSection by rememberSaveable(openCalendar) { mutableStateOf(if (openCalendar) LibrarySection.CALENDAR else LibrarySection.WATCHLISTS) }
+    // A hidden tab falls back to the first one shown, without forgetting the choice: the
+    // Homeserver tab comes back once the server's connection is read.
+    val section = if (chosenSection in visibleSections) chosenSection else visibleSections.first()
     val calendarMode = section == LibrarySection.CALENDAR
+    val downloadsMode = section == LibrarySection.DOWNLOADS
+    // Calendar and Downloads bring their own pane instead of the library grid.
+    val paneMode = calendarMode || downloadsMode
+    var editTabs by remember { mutableStateOf(false) }
     val calendarTab = remember { FocusRequester() }
     var openedList by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -217,8 +253,8 @@ fun WatchlistScreen(
     var readyPreview by remember(currentProfile?.id, sourceKey) { mutableStateOf<LibraryPreview?>(null) }
     val activePreview = readyPreview ?: previewCandidate?.let { LibraryPreview(it) }
     val previewItem = activePreview?.item
-    LaunchedEffect(currentProfile?.id, sourceKey, previewCandidate?.let(::libraryPreviewKey), calendarMode, collections) {
-        if (!calendarMode && !collections) {
+    LaunchedEffect(currentProfile?.id, sourceKey, previewCandidate?.let(::libraryPreviewKey), paneMode, collections) {
+        if (!paneMode && !collections) {
             val item = previewCandidate
             if (item == null) {
                 readyPreview = null
@@ -244,7 +280,7 @@ fun WatchlistScreen(
         sourcesOpen = false
     }
     fun selectSection(next: LibrarySection) {
-        section = next; openedList = null; query = ""; mediaFilter = null
+        chosenSection = next; openedList = null; query = ""; mediaFilter = null
         com.arflix.tv.ui.components.MobileTabBar.reveal()
         search = false; sourcesOpen = false; filters = false
         if (next == LibrarySection.WATCHLISTS) viewModel.selectSource(WatchlistSourceItem.MyWatchlist.id)
@@ -252,7 +288,7 @@ fun WatchlistScreen(
             servers.libraries.firstOrNull()?.let { viewModel.selectLibraryProvider(it.serverKind); viewModel.selectLibrary(it.sourceRef) }
         }
     }
-    BackHandler(!search && !filters && !sourcesOpen) {
+    BackHandler(!search && !filters && !sourcesOpen && !editTabs) {
         when { openedList != null -> openedList = null; !touch && !topFocused -> topFocus.requestFocus(); else -> onBack() }
     }
     BackHandler(search && touch) {
@@ -275,13 +311,13 @@ fun WatchlistScreen(
     val hasMore = if(serverMode) servers.hasMore else state.hasMore
     LaunchedEffect(grid, sourceKey, items.size, rawItems.size, error, loading, loadingMore, hasMore) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { last ->
-            if (!calendarMode && !collections && error == null && !loading && !loadingMore && hasMore && (items.isEmpty() || last >= items.size - 16)) {
+            if (!paneMode && !collections && error == null && !loading && !loadingMore && hasMore && (items.isEmpty() || last >= items.size - 16)) {
                 if (serverMode) viewModel.loadMoreLibrary() else viewModel.loadMoreActiveSource()
             }
         }
     }
     LaunchedEffect(grid, sourceKey, items, poster) {
-        if (!calendarMode && !poster && !collections) snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+        if (!paneMode && !poster && !collections) snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
             val first = grid.firstVisibleItemIndex
             viewModel.prefetchLogos(items.subList(first.coerceAtMost(items.size), (last + 17).coerceAtMost(items.size)))
         }
@@ -345,14 +381,17 @@ fun WatchlistScreen(
                 .heightIn(min = 48.dp)
                 .padding(bottom = if(compact) 10.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
-                LibrarySection.entries.forEachIndexed { index, entry ->
-                    OledControl(tr(entry.label), selected = section == entry,
+                visibleSections.forEachIndexed { index, entry ->
+                    OledControl(entry.title(), selected = section == entry,
                         modifier = (if(index == 0) Modifier.focusRequester(firstTab).onGloballyPositioned {
                             if(!touch && !initialFocusPlaced) { initialFocusPlaced = true; firstTab.requestFocus() }
                         } else if (entry == LibrarySection.CALENDAR) Modifier.focusRequester(calendarTab) else Modifier), compact = compact,
                         onClick = { selectSection(entry) })
                 }
-                if (!compact && !calendarMode) {
+                OledControl("", icon = Icons.Outlined.Edit, iconDescription = stringResource(R.string.library_tabs_edit),
+                    compact = compact, modifier = Modifier.testTag("library-edit-tabs"),
+                    onClick = { sourcesOpen = false; filters = false; editTabs = true })
+                if (!compact && !paneMode) {
                     Spacer(Modifier.weight(1f))
                     val serverTotal = servers.totalCount.takeIf { serverMode && mediaFilter == null }
                     Text(if(collections) "${scopeSources.size} ${tr("lists")}" else "${serverTotal ?: items.size}${if(serverTotal == null && hasMore) "+" else ""} ${tr("titles")}", color = Color.LightGray, fontSize = 13.sp)
@@ -361,7 +400,13 @@ fun WatchlistScreen(
                     OledControl(tr("Filters"), modifier = Modifier.focusRequester(filterButton), onClick = { sourcesOpen = false; filters = true })
                 }
             }
-            if (calendarMode) {
+            if (downloadsMode) {
+                com.arflix.tv.ui.screens.downloads.DownloadsContent(
+                    profileId = currentProfile?.id.orEmpty(),
+                    onPlay = onPlayDownload,
+                    modifier = Modifier.weight(1f).then(sectionMotion).testTag("library-downloads")
+                )
+            } else if (calendarMode) {
                 if (calendarStateOverride != null) LibraryCalendarPane(
                     state = calendarStateOverride, onSelectDate = onCalendarSelectDate,
                     onChangeMonth = onCalendarChangeMonth, onSelectSource = onCalendarSelectSource,
@@ -737,6 +782,36 @@ fun WatchlistScreen(
         TextInputModal(search && !compact, tr("Search library"), initialValue = query,
             onConfirm = { query = it.trim(); search = false }, onCancel = { search = false })
     }
+    if(editTabs) OledDrawer(stringResource(R.string.library_tabs_edit), { editTabs = false; if(!touch) firstTab.requestFocus() }) {
+        Text(stringResource(R.string.library_tabs_hint), color = Color.LightGray, fontSize = 13.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+        val editable = LibrarySection.entries.filter { it != LibrarySection.DOWNLOADS || downloadsAvailable }
+        val shown = editable.filter { isLibraryTabVisible(it.id, tabChoices, hasHomeServer, downloadsAvailable) }
+        editable.forEach { entry ->
+            val visible = entry in shown
+            OledControl(
+                entry.title(),
+                selected = visible,
+                trailingIcon = if (visible) Icons.Outlined.Check else null,
+                compact = touch,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("library-tab-toggle-${entry.id}"),
+                // The last tab shown stays: the Library always has one.
+                onClick = { if (!visible || shown.size > 1) viewModel.setLibraryTabVisible(entry.id, !visible) }
+            )
+            if (entry == LibrarySection.SERVERS && entry.id !in tabChoices) {
+                Text(stringResource(R.string.library_tabs_servers_auto), color = Color.Gray, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+            }
+        }
+        if (tabChoices.isNotEmpty()) {
+            OledControl(
+                stringResource(R.string.library_tabs_reset),
+                compact = touch,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("library-tabs-reset"),
+                onClick = viewModel::resetLibraryTabs
+            )
+        }
+    }
     if(sourcesOpen) OledDrawer(tr("Sources"), { sourcesOpen = false }) {
         OledSources(scopeSources, selectedId, Modifier.fillMaxWidth(), ::selectSource, onNavigateToSettings, inDrawer = true)
     }
@@ -818,6 +893,7 @@ internal fun OledControl(
     icon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     trailingIconDescription: String? = null,
+    iconDescription: String? = null,
     hasActiveBadge: Boolean = false,
     maxLines: Int = 1,
     onClick: () -> Unit
@@ -849,6 +925,8 @@ internal fun OledControl(
     ) {
         if(label == "⌕") {
             Icon(Icons.Outlined.Search, contentDescription = tr("Search library"), tint = foreground, modifier = Modifier.size(20.dp))
+        } else if(label.isEmpty() && icon != null) {
+            Icon(icon, contentDescription = iconDescription, tint = foreground, modifier = Modifier.size(20.dp))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if(icon != null) {

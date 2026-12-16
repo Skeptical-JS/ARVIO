@@ -136,7 +136,8 @@ class LibraryCalendarDeviceTest {
         val normalTabs = compose.onNodeWithTag("library-section-tabs").getUnclippedBoundsInRoot()
         val normalCalendarTab = compose.onNodeWithText("Calendar").getUnclippedBoundsInRoot()
         val normalTabHeight = normalCalendarTab.bottom - normalCalendarTab.top
-        LibrarySection.entries.forEach { section ->
+        // Homeserver shows only with a connected server, Downloads only on phones and tablets.
+        LibrarySection.entries.filter { compose.onAllNodesWithText(it.label).fetchSemanticsNodes().isNotEmpty() }.forEach { section ->
             compose.onNodeWithText(section.label).performClick()
             compose.waitForIdle()
             assertEquals("All Library sections keep the same compact tab spacing", normalTabs,
@@ -408,6 +409,8 @@ class LibraryCalendarDeviceTest {
         every { viewModel.uiState } returns MutableStateFlow(WatchlistUiState(isLoading = false))
         every { viewModel.libraryState } returns MutableStateFlow(HomeLibraryUiState())
         every { viewModel.logoUrls } returns MutableStateFlow(emptyMap())
+        every { viewModel.hasHomeServer } returns MutableStateFlow(true)
+        every { viewModel.libraryTabChoices } returns MutableStateFlow(emptyMap())
         compose.setContent {
             ArvioTvTheme(oledBlackBackground = true, accentColorName = "White") {
                 CompositionLocalProvider(LocalDeviceType provides device) {

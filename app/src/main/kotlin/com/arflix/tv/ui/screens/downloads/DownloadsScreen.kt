@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -77,10 +78,6 @@ fun DownloadsScreen(
     onPlay: (OfflineDownload) -> Unit,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val all by OfflineDownloadStore.downloads(context).collectAsState()
-    val downloads = remember(all, profileId) { all.filter { it.profileId == profileId } }
-    var confirmDelete by remember { mutableStateOf<OfflineDownload?>(null) }
     BackHandler(onBack = onBack)
 
     Column(
@@ -99,25 +96,49 @@ fun DownloadsScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = TextPrimary)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.downloads_title),
-                    style = ArflixTypography.heroTitle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                    color = TextPrimary
-                )
-                val free = remember(all) { OfflineDownloadStore.directory(context).usableSpace }
-                Text(
-                    text = stringResource(
-                        R.string.downloads_storage,
-                        formatBytes(downloads.sumOf { it.downloadedBytes }),
-                        formatBytes(free)
-                    ),
-                    style = ArflixTypography.caption.copy(fontSize = 12.sp),
-                    color = TextSecondary
-                )
-            }
+            Text(
+                text = stringResource(R.string.downloads_title),
+                style = ArflixTypography.heroTitle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
         }
+        DownloadsContent(
+            profileId = profileId,
+            onPlay = onPlay,
+            modifier = Modifier.weight(1f),
+            horizontalPadding = 16.dp
+        )
+    }
+}
 
+/**
+ * The profile's downloads with the storage they take: used by [DownloadsScreen] and by the
+ * Library's Downloads tab.
+ */
+@Composable
+fun DownloadsContent(
+    profileId: String,
+    onPlay: (OfflineDownload) -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 0.dp,
+) {
+    val context = LocalContext.current
+    val all by OfflineDownloadStore.downloads(context).collectAsState()
+    val downloads = remember(all, profileId) { all.filter { it.profileId == profileId } }
+    var confirmDelete by remember { mutableStateOf<OfflineDownload?>(null) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        val free = remember(all) { OfflineDownloadStore.directory(context).usableSpace }
+        Text(
+            text = stringResource(
+                R.string.downloads_storage,
+                formatBytes(downloads.sumOf { it.downloadedBytes }),
+                formatBytes(free)
+            ),
+            style = ArflixTypography.caption.copy(fontSize = 12.sp),
+            color = TextSecondary,
+            modifier = Modifier.padding(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp)
+        )
         if (downloads.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -139,7 +160,8 @@ fun DownloadsScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + LocalBottomBarInset.current
+                    start = horizontalPadding, end = horizontalPadding, top = 4.dp,
+                    bottom = 16.dp + LocalBottomBarInset.current
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

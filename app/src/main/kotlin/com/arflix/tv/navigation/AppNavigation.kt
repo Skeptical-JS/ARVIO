@@ -197,6 +197,24 @@ sealed class Screen(val route: String) {
     }
 }
 
+/** Plays a finished download from its file on the device; no connection needed. */
+internal fun NavHostController.playOfflineDownload(download: com.arflix.tv.download.OfflineDownload) {
+    val path = download.filePath ?: return
+    navigate(
+        Screen.Player.createRoute(
+            mediaType = download.mediaType,
+            mediaId = download.mediaId,
+            seasonNumber = download.displaySeason,
+            episodeNumber = download.displayEpisode,
+            tmdbSeasonNumber = download.tmdbSeason,
+            tmdbEpisodeNumber = download.tmdbEpisode,
+            imdbId = download.imdbId,
+            streamUrl = android.net.Uri.fromFile(java.io.File(path)).toString(),
+            preferredSourceName = download.sourceLabel.ifBlank { null },
+        )
+    )
+}
+
 internal fun NavHostController.navigateToProfileSelection() {
     navigate(Screen.ProfileSelection.route) {
         // The start destination may already have been removed after profile selection.
@@ -520,6 +538,7 @@ fun AppNavigation(
                         onSwitchProfile()
                         navController.navigateToProfileSelection()
                     },
+                    onPlayDownload = { download -> navController.playOfflineDownload(download) },
                     onBack = { navigateHome() }
                 )
             }
@@ -639,22 +658,7 @@ fun AppNavigation(
             }
             com.arflix.tv.ui.screens.downloads.DownloadsScreen(
                 profileId = profileId,
-                onPlay = { download ->
-                    val path = download.filePath ?: return@DownloadsScreen
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            mediaType = download.mediaType,
-                            mediaId = download.mediaId,
-                            seasonNumber = download.displaySeason,
-                            episodeNumber = download.displayEpisode,
-                            tmdbSeasonNumber = download.tmdbSeason,
-                            tmdbEpisodeNumber = download.tmdbEpisode,
-                            imdbId = download.imdbId,
-                            streamUrl = android.net.Uri.fromFile(java.io.File(path)).toString(),
-                            preferredSourceName = download.sourceLabel.ifBlank { null },
-                        )
-                    )
-                },
+                onPlay = { download -> navController.playOfflineDownload(download) },
                 onBack = { navController.popBackStack() }
             )
         }

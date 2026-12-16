@@ -328,6 +328,7 @@ class OledLibraryDeviceTest {
             isLoading=false, movies=titles.filter { it.mediaType == MediaType.MOVIE }, series=titles.filter { it.mediaType == MediaType.TV }))
         library = MutableStateFlow(HomeLibraryUiState(providers=listOf(HomeServerKind.JELLYFIN),libraries=serverLibraries))
         every { model.uiState } returns ui; every { model.libraryState } returns library; every { model.logoUrls } returns MutableStateFlow(logos)
+        every { model.hasHomeServer } returns MutableStateFlow(true); every { model.libraryTabChoices } returns MutableStateFlow(emptyMap())
         every { model.kidsFilterState } returns MutableStateFlow(KidsContentFilter.State(null, "US", emptyMap()))
         every { model.applyKidsFilter(any<WatchlistUiState>(), any()) } answers { firstArg() }
         every { model.applyKidsFilter(any<HomeLibraryUiState>(), any()) } answers { firstArg() }

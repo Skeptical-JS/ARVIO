@@ -118,6 +118,8 @@ class WatchlistScrollDeviceTest {
         coEvery { viewModel.loadLibraryPreview(any()) } answers { LibraryPreview(firstArg()) }
         every { viewModel.libraryState } returns state
         every { viewModel.logoUrls } returns MutableStateFlow(emptyMap())
+        every { viewModel.hasHomeServer } returns MutableStateFlow(true)
+        every { viewModel.libraryTabChoices } returns MutableStateFlow(emptyMap())
         every { viewModel.selectLibraryProvider(any()) } answers {
             val kind = firstArg<HomeServerKind?>()
             state.value = state.value.copy(selectedProvider = kind,
