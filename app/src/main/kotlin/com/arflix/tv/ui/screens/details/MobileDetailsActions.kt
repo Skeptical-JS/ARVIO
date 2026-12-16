@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -62,6 +63,8 @@ internal fun MobileDetailsActions(
     onToggleWatched: () -> Unit,
     onToggleWatchlist: () -> Unit,
     onAddToList: (() -> Unit)? = null,
+    // "Play on…" a browser on the self-hosted server; null hides it (see rememberRemoteControlAvailable).
+    onPlayOn: (() -> Unit)? = null,
 ) {
     val buttonHeight = maxOf(52f, 40f * LocalDensity.current.fontScale + 12f).dp
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -86,6 +89,13 @@ internal fun MobileDetailsActions(
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onPlayOn != null) {
+                    SecondaryDetailsAction(
+                        label = stringResource(R.string.remote_play_on), icon = Icons.Default.Cast,
+                        onClick = onPlayOn,
+                        modifier = Modifier.weight(1f).testTag("details_play_on"),
+                    )
+                }
                 SecondaryDetailsAction(
                     label = stringResource(R.string.trailer), icon = Icons.Outlined.Movie,
                     enabled = hasTrailer, onClick = onTrailer,

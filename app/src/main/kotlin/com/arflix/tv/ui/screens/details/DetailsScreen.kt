@@ -274,6 +274,8 @@ fun DetailsScreen(
     onNavigateToSettings: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onFullscreenChanged: (Boolean) -> Unit = {},
+    /** Opens the remote for a browser after "Play on" sent it a title. */
+    onNavigateToRemoteControl: (deviceId: String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val isRtlLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -617,6 +619,25 @@ fun DetailsScreen(
                 }
             }
         }
+    }
+
+    // "Play on…" a browser on the self-hosted server (phones and tablets only).
+    val remoteControlAvailable = com.arflix.tv.ui.screens.remote.rememberRemoteControlAvailable()
+    var playOnRequest by remember { mutableStateOf<com.arflix.tv.ui.screens.remote.PlayOnRequest?>(null) }
+    val onPlayOnRemembered = remember(mediaType, mediaId) {
+        {
+            val state = currentUiState.value
+            if (viewModel.canStartPlayback(state.idleSyncRevision)) {
+                playOnRequest = detailsTitlePlayOnRequest(
+                    context, state, mediaType, mediaId,
+                    selectedEpisodeIn(state, currentSelectedEpisodeIdentity.value),
+                    currentEpisodeIndex.value
+                )
+            }
+        }
+    }
+    val playOnAction: (() -> Unit)? = onPlayOnRemembered.takeIf {
+        remoteControlAvailable && canPlayOnRemote(uiState, mediaId)
     }
 
     var autoPlayPending by rememberSaveable(mediaType, mediaId) { mutableStateOf(autoPlay) }
@@ -1067,6 +1088,7 @@ fun DetailsScreen(
                         isSeasonLoading = uiState.isSeasonLoading,
                         onBack = onBack,
                         onButtonClick = onButtonClickRemembered,
+                        onPlayOn = playOnAction,
                         onSeasonClick = onSeasonClickRemembered,
                         onSeasonLongClick = onSeasonLongClickRemembered,
                         onEpisodeClick = onEpisodeClickRemembered,
@@ -1232,9 +1254,30 @@ fun DetailsScreen(
                     }
                 }
             },
+            onPlayOn = if (remoteControlAvailable && canPlayOnRemote(uiState, mediaId)) {
+                { stream: com.arflix.tv.data.model.StreamSource ->
+                    if (isPendingDebridStream(stream)) {
+                        viewModel.showToast(context.getString(R.string.details_toast_debrid_downloading), ToastType.ERROR)
+                    } else {
+                        val identity = uiState.streamsEpisodeIdentity
+                            ?: uiState.episodes.firstOrNull { it.identity == selectedEpisodeIdentity }?.identity
+                            ?: uiState.episodes.getOrNull(episodeIndex)?.identity
+                        playOnRequest = detailsSourcePlayOnRequest(context, uiState, mediaType, mediaId, identity, stream)
+                    }
+                }
+            } else null,
             onClose = {
                 showStreamSelector = false
                 try { focusRequester.requestFocus() } catch (_: Exception) {}
+            }
+        )
+
+        com.arflix.tv.ui.screens.remote.PlayOnHost(
+            request = playOnRequest,
+            onDismiss = { playOnRequest = null },
+            onOpenRemote = { deviceId ->
+                showStreamSelector = false
+                onNavigateToRemoteControl(deviceId)
             }
         )
 
@@ -1431,6 +1474,8 @@ internal fun DetailsContent(
     // (issue #43). No-op by default so tablet/TV callers don't need to pass it.
     onBack: () -> Unit = {},
     onButtonClick: (Int) -> Unit = {},
+    // "Play on…" a browser (phone layout only); null hides it.
+    onPlayOn: (() -> Unit)? = null,
     onSeasonClick: (Int) -> Unit = {},
     onSeasonLongClick: ((Int) -> Unit)? = null,
     onEpisodeClick: (Int) -> Unit = {},
@@ -1781,6 +1826,7 @@ internal fun DetailsContent(
                         onToggleWatched = { onButtonClick(3) },
                         onToggleWatchlist = { onButtonClick(4) },
                         onAddToList = if (listButtonIndex >= 0) ({ onButtonClick(listButtonIndex) }) else null,
+                        onPlayOn = onPlayOn,
                     )
 
                     Spacer(modifier = Modifier.height(18.dp))

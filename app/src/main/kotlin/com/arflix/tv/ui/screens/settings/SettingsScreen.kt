@@ -143,6 +143,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SwitchAccount
@@ -627,6 +628,7 @@ fun SettingsScreen(
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTelegramSettings: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onBack: () -> Unit = {},
     onSubPageChanged: (Boolean) -> Unit = {}
@@ -2108,6 +2110,7 @@ fun SettingsScreen(
                 openCustomUserAgentDialog = { showCustomUserAgentDialog = true },
                 onNavigateToTelegram = onNavigateToTelegramSettings,
                 onNavigateToDownloads = onNavigateToDownloads,
+                onNavigateToRemoteControl = onNavigateToRemoteControl,
                 onDisconnectCloud = { showCloudDisconnectConfirm = true },
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
             )
@@ -4893,6 +4896,7 @@ private fun MobileSettingsLayout(
     openCustomUserAgentDialog: () -> Unit = {},
     onNavigateToTelegram: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {},
     onDisconnectCloud: () -> Unit = {},
     onDisconnectTrakt: () -> Unit = {}
 ) {
@@ -5053,7 +5057,8 @@ private fun MobileSettingsLayout(
                 openSecondaryAudioPicker = openSecondaryAudioPicker,
                 onSwitchProfile = onSwitchProfile,
                 onNavigateToTelegram = onNavigateToTelegram,
-                onNavigateToDownloads = onNavigateToDownloads
+                onNavigateToDownloads = onNavigateToDownloads,
+                onNavigateToRemoteControl = onNavigateToRemoteControl
             )
         }
 
@@ -5203,9 +5208,12 @@ private fun MobileSettingsMainPage(
     openSecondaryAudioPicker: () -> Unit,
     onSwitchProfile: () -> Unit,
     onNavigateToTelegram: () -> Unit = {},
-    onNavigateToDownloads: () -> Unit = {}
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    // Remote control of a browser on the self-hosted server (phones and tablets only).
+    val remoteControlAvailable = com.arflix.tv.ui.screens.remote.rememberRemoteControlAvailable()
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
         com.arflix.tv.ui.components.AboutCreditsDialog { showCredits = false }
@@ -5232,6 +5240,22 @@ private fun MobileSettingsMainPage(
                         isFocused = false,
                         showDivider = false,
                         onClick = onNavigateToDownloads
+                    )
+                }
+            }
+        }
+        if (remoteControlAvailable) {
+            item(contentType = "SettingsScreen.remoteControl") {
+                MobileSettingsCategory(title = stringResource(R.string.remote_control_title)) {
+                    MobileSettingsRow(
+                        icon = Icons.Default.Cast,
+                        title = stringResource(R.string.remote_control_title),
+                        subtitle = stringResource(R.string.remote_control_settings_desc),
+                        value = null,
+                        isToggle = false,
+                        isFocused = false,
+                        showDivider = false,
+                        onClick = onNavigateToRemoteControl
                     )
                 }
             }
