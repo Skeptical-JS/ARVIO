@@ -1,12 +1,22 @@
-import type { MediaItem } from "./types";
+import type { MediaItem, StreamSource } from "./types";
 
 /**
  * "Play" on the Home billboard opens the title's details and starts playback
  * there through the same automatic source choice as the details Play button
  * (Android's billboard Play does the same: details with play intent). The hero
  * records the intent; the details view consumes it once when it opens.
+ *
+ * A phone's "Play on" (lib/remote) records the same intent with `remote`: the
+ * episode it names is played as named, at the phone's resume point when given,
+ * and from the phone's own source when this browser can play it.
  */
-type Intent = { key: string; at: number; season?: number | null; episode?: number | null };
+export type RemotePlayIntent = {
+  /** Where to start; undefined = this browser's own Continue Watching position. */
+  resumeSeconds?: number;
+  /** The phone's exact source; null = choose one here, as the Play button does. */
+  stream: StreamSource | null;
+};
+type Intent = { key: string; at: number; season?: number | null; episode?: number | null; remote?: RemotePlayIntent };
 let pending: Intent | null = null;
 const MAX_AGE_MS = 15_000;
 
@@ -16,11 +26,20 @@ export function requestPlayOnOpen(item: Pick<MediaItem, "mediaType" | "id" | "se
   pending = { key: keyOf(item), at: now, season: item.seasonNumber ?? null, episode: item.episodeNumber ?? null };
 }
 
+/** A phone asked this browser to play the title (REMOTE-CONTROL.md, playMedia). */
+export function requestRemotePlayOnOpen(item: Pick<MediaItem, "mediaType" | "id" | "seasonNumber" | "episodeNumber">, remote: RemotePlayIntent, now = Date.now()) {
+  pending = { key: keyOf(item), at: now, season: item.seasonNumber ?? null, episode: item.episodeNumber ?? null, remote };
+}
+
+function view(intent: Intent) {
+  return { season: intent.season ?? null, episode: intent.episode ?? null, ...(intent.remote ? { remote: intent.remote } : {}) };
+}
+
 /** The pending intent for this title without consuming it (pure: safe in render). */
 export function peekPlayOnOpen(item: Pick<MediaItem, "mediaType" | "id">, now = Date.now()) {
   const intent = pending;
   if (!intent || intent.key !== keyOf(item) || now - intent.at > MAX_AGE_MS) return null;
-  return { season: intent.season ?? null, episode: intent.episode ?? null };
+  return view(intent);
 }
 
 /** Returns the intent for this title (once), or null. Other titles clear it. */
@@ -28,7 +47,7 @@ export function takePlayOnOpen(item: Pick<MediaItem, "mediaType" | "id">, now = 
   const intent = pending;
   pending = null;
   if (!intent || intent.key !== keyOf(item) || now - intent.at > MAX_AGE_MS) return null;
-  return { season: intent.season ?? null, episode: intent.episode ?? null };
+  return view(intent);
 }
 
 export function clearPlayOnOpen() {

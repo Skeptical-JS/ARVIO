@@ -16,6 +16,7 @@ function splitAroundLink(text: string): string[] {
   return text.split(/(\u0000link\u0000)/).filter(Boolean);
 }
 import { Empty, Group, Row, Select, SectionHeader, Status, Toggle } from "../ui";
+import { RemoteControlGroup } from "./RemoteControl";
 
 function cloudConfigured() {
   return hasNetlifyBackendConfig() || hasSupabaseConfig();
@@ -101,6 +102,8 @@ export function AccountSection() {
           <Row label="Use the same profile" hint="Most settings belong to a profile. Pick the same profile here as on your TV to change its settings." />
         </Group>
       )}
+
+      {shared && auth && <RemoteControlGroup />}
 
       {!ready && !config.selfHosted && (
         <Group><Empty>{translateUi("ARVIO Cloud backend env is missing. Add backend values in web/.env.local.")}</Empty></Group>
