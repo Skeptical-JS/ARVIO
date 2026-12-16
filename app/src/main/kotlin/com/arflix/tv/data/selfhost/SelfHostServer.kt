@@ -23,7 +23,10 @@ object SelfHostServer {
 
     val isActive: Boolean get() = current() != null
 
-    fun accountApiBase(): String? = current()?.let { "$it/api/account" }
+    fun accountApiBase(): String? = current()?.let(::accountApiBaseFor)
+
+    /** The account API of [baseUrl], a value [normalize] returned; used before the server is set. */
+    fun accountApiBaseFor(baseUrl: String): String = "$baseUrl/api/account"
 
     fun remoteApiBase(): String? = current()?.let { "$it/api/remote" }
 
@@ -35,15 +38,18 @@ object SelfHostServer {
     /**
      * Accepts "host:port", "http://host:port/", "https://host/some/path".
      * Adds http:// when no scheme is given, drops trailing slashes, and
-     * rejects anything that is not http(s) with a host.
+     * rejects anything that is not http(s) with a host. A query or fragment is
+     * rejected too: the API paths are appended to the result.
      */
     fun normalize(raw: String?): String? {
-        val trimmed = raw?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val withScheme = if (trimmed.contains("://")) trimmed else "http://$trimmed"
+        // Parsed before the trailing slashes go, so "http://" is not read as the host "http".
         val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
         if (uri.host.isNullOrBlank()) return null
+        if (uri.rawQuery != null || uri.rawFragment != null) return null
         return withScheme.trimEnd('/')
     }
 }

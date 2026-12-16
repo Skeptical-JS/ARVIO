@@ -2249,4 +2249,35 @@
     <string name="external_player_missing">No video app found to open this stream. Playing it here.</string>
     <string name="auto_source_failover">Switch source automatically</string>
     <string name="auto_source_failover_desc">When a source fails to start or stops, try the next one. Off: stay on the source and show the error, so you can retry or pick another.</string>
+    <!-- Self-hosted ARVIO server (sign-in and account sync instead of ARVIO Cloud) -->
+    <string name="selfhost_use_own_server">Use my own server</string>
+    <string name="selfhost_use_own_server_desc">Sync profiles, history, addons and settings with your own ARVIO web server instead of ARVIO Cloud</string>
+    <string name="selfhost_connect_title">Use my own server</string>
+    <string name="selfhost_connect_desc">Enter the address of your ARVIO web server. This device then syncs with it instead of ARVIO Cloud, like the browsers that open it. The server needs the shared account turned on (ARVIO_TRUSTED_NETWORK_SYNC=true), and this device must reach it, for example over your Tailnet.</string>
+    <string name="selfhost_address_label">Server address</string>
+    <string name="selfhost_address_placeholder">http://media.tailnet.ts.net:3000</string>
+    <string name="selfhost_connect">Connect</string>
+    <string name="selfhost_connecting">Connecting…</string>
+    <string name="selfhost_status_connecting">Connecting to the server…</string>
+    <string name="selfhost_status_syncing">Syncing with the server…</string>
+    <string name="selfhost_connected">Syncing with %1$s</string>
+    <string name="selfhost_connected_sync_failed">Connected to %1$s. The first sync did not finish; it will try again.</string>
+    <string name="selfhost_error_invalid_url">Enter the server\'s address, for example http://media.tailnet.ts.net:3000</string>
+    <string name="selfhost_error_unreachable">Can\'t reach the server. Check the address and that this device is on the same network (or Tailnet).</string>
+    <string name="selfhost_error_not_enabled">This server doesn\'t have the shared account turned on (ARVIO_TRUSTED_NETWORK_SYNC=true)</string>
+    <string name="selfhost_error_not_arvio">That address didn\'t answer like an ARVIO server.</string>
+    <string name="selfhost_error_http">The server answered with an error (HTTP %1$d).</string>
+    <string name="selfhost_cloud_signin_blocked">This device syncs with your own server. Disconnect from it to sign in to ARVIO Cloud.</string>
+    <string name="selfhost_choice_title">This server already has an account</string>
+    <string name="selfhost_choice_desc">Both this device and %1$s have profiles or history. Choose what to keep.</string>
+    <string name="selfhost_choice_merge">Merge this device into the server (recommended)</string>
+    <string name="selfhost_choice_merge_desc">Keeps everything from both. Profiles are matched by their ID, so a profile made separately on each side appears twice; delete the one you don\'t need. Watch history combines for profiles both have.</string>
+    <string name="selfhost_choice_use_server">Use the server\'s data</string>
+    <string name="selfhost_choice_use_server_desc">Replaces this device\'s profiles, history and settings with the server\'s.</string>
+    <string name="selfhost_syncing_with">Syncing with %1$s</string>
+    <string name="selfhost_syncing_desc">Your own ARVIO server, instead of ARVIO Cloud</string>
+    <string name="selfhost_disconnect">Disconnect from server</string>
+    <string name="selfhost_disconnect_desc">Sign out of your server and go back to ARVIO Cloud</string>
+    <string name="selfhost_disconnect_confirm_title">Disconnect from your server?</string>
+    <string name="selfhost_disconnect_confirm_desc">This device signs out and its account data is cleared; it stays on your server. You can sign in to ARVIO Cloud or connect again afterwards.</string>
 </resources>

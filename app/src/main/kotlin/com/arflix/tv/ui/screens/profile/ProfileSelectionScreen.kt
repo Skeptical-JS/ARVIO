@@ -97,6 +97,8 @@ fun ProfileSelectionScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val effectiveCloudConnected = isCloudConnected || uiState.isCloudConnected
+    // "Use my own server" in the sign-in dialog: a self-hosted ARVIO server instead of ARVIO Cloud.
+    val selfHostViewModel: com.arflix.tv.ui.screens.selfhost.SelfHostServerViewModel = hiltViewModel()
     ProfileSelectionContent(uiState, ProfileSelectionActions(
         createProfile = viewModel::createProfile,
         deleteProfile = viewModel::deleteProfile,
@@ -129,7 +131,13 @@ fun ProfileSelectionScreen(
         closeCloudEmailPasswordDialog = viewModel::closeCloudEmailPasswordDialog,
         completeCloudAuthWithEmailPassword = viewModel::completeCloudAuthWithEmailPassword,
         retryCloudRestore = viewModel::retryCloudRestore,
+        openSelfHostServer = selfHostViewModel::openConnectDialog,
     ), onProfileSelected, onConnectCloud, effectiveCloudConnected)
+    // Once connected and synced, reload the profiles: the server's are here now.
+    com.arflix.tv.ui.screens.selfhost.SelfHostServerDialogs(
+        viewModel = selfHostViewModel,
+        onConnected = viewModel::retryCloudRestore
+    )
 }
 
 internal data class ProfileSelectionActions(
@@ -164,6 +172,7 @@ internal data class ProfileSelectionActions(
     val closeCloudEmailPasswordDialog: () -> Unit = { },
     val completeCloudAuthWithEmailPassword: (String, String, Boolean) -> Unit = { _, _, _ -> },
     val retryCloudRestore: () -> Unit = {},
+    val openSelfHostServer: (() -> Unit)? = null,
 )
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -607,6 +616,12 @@ internal fun ProfileSelectionContent(
                 },
                 onCreateAccount = {
                     viewModel.completeCloudAuthWithEmailPassword(email, password, true)
+                },
+                onUseOwnServer = viewModel.openSelfHostServer?.let { open ->
+                    {
+                        viewModel.closeCloudEmailPasswordDialog()
+                        open()
+                    }
                 },
                 onOpenPrivacy = {
                     runCatching {
