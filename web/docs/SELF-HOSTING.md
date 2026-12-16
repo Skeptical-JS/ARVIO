@@ -112,6 +112,24 @@ return to it (Settings > Account > Sync now pulls them straight away).
 - **Per-device connections.** As on ARVIO Cloud, WeTrakr and Simkl V2 PIN sessions and Telegram sign-ins stay per browser.
 - Turning the setting off again returns each browser to its own local copy of the data it last had.
 
+### Remote Control from the Android App
+
+With the shared account on (`ARVIO_TRUSTED_NETWORK_SYNC=true`), the ARVIO
+Android app can act as a remote for any browser tab that has this server open:
+play, pause, seek, volume, subtitles and audio, and **Play on** to send a film
+or episode picked on the phone to that tab. The phone and the browser never
+connect to each other; both talk to this server, so both must reach it (a
+tailnet is the simplest way). See [REMOTE-CONTROL.md](REMOTE-CONTROL.md) for
+the protocol.
+
+The browser tab and the phone each keep a long-lived event stream open on
+`/api/remote/events` and `/api/remote/watch`. A reverse proxy in front of the
+server must pass these through without buffering or compressing them (the
+server already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`)
+and must not cut idle connections in under a minute; the server sends a ping
+every 15 seconds. Devices are kept in the server's memory only, so after a
+restart tabs reconnect on their own and appear again.
+
 The current Watchlist action requires a connected Trakt, Simkl or MDBList
 account. Home-server libraries and local playback progress do not require an
 ARVIO account. Leaving optional tracker credentials blank does not supply a
