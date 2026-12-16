@@ -168,6 +168,11 @@ object OkHttpProvider {
     val dns: Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             val provider = selectedDnsProvider
+            // Tailnet (MagicDNS) and LAN names only resolve through the device's own DNS, e.g. a
+            // self-hosted ARVIO server; public DNS-over-HTTPS would fail and leak the name.
+            if (provider != AppDnsProvider.SYSTEM && isPrivateNetworkHostname(hostname)) {
+                return systemDns.lookup(hostname)
+            }
             return try {
                 selectedDns(provider).lookup(hostname)
             } catch (selectedFailure: UnknownHostException) {
@@ -515,4 +520,19 @@ object OkHttpProvider {
             }
             .build()
     }
+}
+
+/**
+ * Names only the device's own resolver knows: Tailscale MagicDNS (*.ts.net and bare machine
+ * names), mDNS (*.local) and common home-router suffixes.
+ */
+internal fun isPrivateNetworkHostname(hostname: String): Boolean {
+    val host = hostname.trim().trimEnd('.').lowercase()
+    if (host.isEmpty()) return false
+    if (!host.contains('.')) return true
+    return host.endsWith(".ts.net") ||
+        host.endsWith(".local") ||
+        host.endsWith(".lan") ||
+        host.endsWith(".home.arpa") ||
+        host.endsWith(".internal")
 }

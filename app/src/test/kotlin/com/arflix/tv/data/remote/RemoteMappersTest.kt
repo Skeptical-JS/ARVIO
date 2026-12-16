@@ -64,6 +64,19 @@ class RemoteMappersTest {
         assertNull(stream.behaviorHints)
     }
 
+    @Test fun valuesTheServerWouldRefuseAreDroppedOrClamped() {
+        val stream = source(
+            hints = StreamBehaviorHints(
+                proxyHeaders = ProxyHeaders(request = mapOf("Bad Header" to "x", "Referer" to "https://a.example/")),
+            )
+        ).copy(fileIdx = -1, source = "s".repeat(5000)).toRemoteStream()!!
+        assertEquals(mapOf("Referer" to "https://a.example/"), stream.behaviorHints!!.requestHeaders)
+        assertNull(stream.fileIdx)
+        assertEquals(4000, stream.source!!.length)
+        assertNull(source(url = "https://a.example/" + "x".repeat(9000)).toRemoteStream())
+        assertNull(remoteMediaFor(MediaType.MOVIE, 550, imdbId = "tt1234567890123")!!.imdbId)
+    }
+
     @Test fun theResolvedUrlWins() {
         val stream = source().toRemoteStream(resolvedUrl = "https://cdn.debrid.example/abc.mkv")!!
         assertEquals("https://cdn.debrid.example/abc.mkv", stream.url)

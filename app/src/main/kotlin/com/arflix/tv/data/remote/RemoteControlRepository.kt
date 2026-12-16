@@ -164,7 +164,7 @@ class RemoteControlRepository @Inject constructor(
                 delay(SLOW_RETRY_MS)
                 continue
             }
-            val url = watchUrl(base, deviceId, token)
+            val url = watchUrl(base, deviceId)
             if (url == null) {
                 emit(RemoteWatchEvent.Connection(RemoteConnection.FAILED, RemoteError.NOT_CONFIGURED))
                 delay(SLOW_RETRY_MS)
@@ -241,10 +241,11 @@ class RemoteControlRepository @Inject constructor(
     private fun endpoint(path: String): HttpUrl? =
         SelfHostServer.remoteApiBase()?.let { "$it/$path".toHttpUrlOrNull() }
 
-    private fun watchUrl(base: String, deviceId: String?, token: String): HttpUrl? =
+    // The token goes in the Authorization header only (sseEvents): the access_token query
+    // parameter is for EventSource, and a URL ends up in proxy logs and OkHttp's debug log.
+    private fun watchUrl(base: String, deviceId: String?): HttpUrl? =
         "$base/watch".toHttpUrlOrNull()?.newBuilder()?.apply {
             deviceId?.let { addQueryParameter("deviceId", it) }
-            addQueryParameter("access_token", token)
         }?.build()
 
     private fun parseWatchEvent(sse: SseEvent): RemoteWatchEvent? = when (sse.event) {

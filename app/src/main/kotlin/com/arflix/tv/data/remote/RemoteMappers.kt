@@ -33,29 +33,41 @@ fun StreamSource.toRemoteStream(resolvedUrl: String? = null): RemoteStream? {
         ?: url?.trim()?.takeIf { it.isNotEmpty() }
         ?: hash?.let { "magnet:?xt=urn:btih:$it" }
         ?: return null
+    // The server refuses the whole command when one field breaks its limits
+    // (web/lib/server/remote/validate.ts): clamp what can be clamped, drop the rest.
+    if (url.length > MAX_URL_LENGTH) return null
     val hints = behaviorHints?.let { h ->
         RemoteStreamHints(
             notWebReady = h.notWebReady.takeIf { it },
-            filename = h.filename?.takeIf { it.isNotBlank() },
-            bingeGroup = h.bingeGroup?.takeIf { it.isNotBlank() },
-            requestHeaders = h.proxyHeaders?.request?.takeIf { it.isNotEmpty() },
+            filename = h.filename?.takeIf { it.isNotBlank() }?.take(1000),
+            bingeGroup = h.bingeGroup?.takeIf { it.isNotBlank() }?.take(1000),
+            requestHeaders = h.proxyHeaders?.request
+                ?.filter { (name, value) -> HEADER_NAME.matches(name) && value.length <= MAX_URL_LENGTH }
+                ?.entries?.take(50)?.associate { it.key to it.value }
+                ?.takeIf { it.isNotEmpty() },
         ).takeIf { it != RemoteStreamHints() }
     }
     val remoteSubtitles = subtitles.asSequence()
         .filter { !it.isEmbedded }
-        .filter { it.url.startsWith("http://", ignoreCase = true) || it.url.startsWith("https://", ignoreCase = true) }
-        .map { RemoteSubtitle(url = it.url, lang = it.lang, label = it.label.takeIf { label -> label.isNotBlank() }) }
+        .filter { it.url.isHttpUrl() && it.url.length <= MAX_URL_LENGTH }
+        .map {
+            RemoteSubtitle(
+                url = it.url,
+                lang = it.lang.take(64),
+                label = it.label.takeIf { label -> label.isNotBlank() }?.take(MAX_TITLE_LENGTH),
+            )
+        }
         .take(REMOTE_MAX_SUBTITLES)
         .toList()
     return RemoteStream(
         url = url,
-        source = source.takeIf { it.isNotBlank() },
-        addonId = addonId.takeIf { it.isNotBlank() },
-        addonName = addonName.takeIf { it.isNotBlank() },
-        quality = quality.takeIf { it.isNotBlank() },
-        size = size.takeIf { it.isNotBlank() },
-        infoHash = hash,
-        fileIdx = fileIdx,
+        source = source.takeIf { it.isNotBlank() }?.take(4000),
+        addonId = addonId.takeIf { it.isNotBlank() }?.take(500),
+        addonName = addonName.takeIf { it.isNotBlank() }?.take(MAX_TITLE_LENGTH),
+        quality = quality.takeIf { it.isNotBlank() }?.take(MAX_TITLE_LENGTH),
+        size = size.takeIf { it.isNotBlank() }?.take(100),
+        infoHash = hash?.takeIf { it.length <= 128 },
+        fileIdx = fileIdx?.takeIf { it in 0..1_000_000 },
         behaviorHints = hints,
         subtitles = remoteSubtitles,
     )
@@ -77,24 +89,24 @@ fun remoteMediaFor(
     posterUrl: String? = null,
     backdropUrl: String? = null,
 ): RemoteMedia? {
-    if (tmdbId <= 0) return null
+    if (tmdbId <= 0 || tmdbId > 2_000_000_000) return null
     val isTv = mediaType == MediaType.TV
     // The server refuses an episode with only one of season/episode, and a film with either:
     // send both or neither.
-    val season = tmdbSeason?.takeIf { isTv && it >= 0 }
-    val episode = tmdbEpisode?.takeIf { isTv && it > 0 }
+    val season = tmdbSeason?.takeIf { isTv && it in 0..10_000 }
+    val episode = tmdbEpisode?.takeIf { isTv && it in 1..100_000 }
     val hasEpisode = season != null && episode != null
     return RemoteMedia(
         tmdbId = tmdbId,
         mediaType = if (isTv) RemoteMediaType.TV else RemoteMediaType.MOVIE,
         // Only a real IMDb id (tt\d+) passes the server's check; other meta ids (kitsu:, ytv:) are dropped.
         imdbId = imdbId?.trim()?.takeIf { IMDB_ID.matches(it) },
-        title = title?.trim()?.takeIf { it.isNotEmpty() },
+        title = title?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TITLE_LENGTH),
         season = season.takeIf { hasEpisode },
         episode = episode.takeIf { hasEpisode },
-        episodeTitle = episodeTitle?.trim()?.takeIf { isTv && it.isNotEmpty() },
-        posterUrl = posterUrl?.takeIf { it.isHttpUrl() },
-        backdropUrl = backdropUrl?.takeIf { it.isHttpUrl() },
+        episodeTitle = episodeTitle?.trim()?.takeIf { isTv && it.isNotEmpty() }?.take(MAX_TITLE_LENGTH),
+        posterUrl = posterUrl?.takeIf { it.isHttpUrl() && it.length <= MAX_URL_LENGTH },
+        backdropUrl = backdropUrl?.takeIf { it.isHttpUrl() && it.length <= MAX_URL_LENGTH },
     )
 }
 
@@ -102,7 +114,11 @@ fun remoteMediaFor(
 fun remoteStartSeconds(positionMs: Long?): Double? =
     positionMs?.takeIf { it >= 1_000L }?.let { (it / 1_000L).toDouble() }
 
-private val IMDB_ID = Regex("^tt\\d+$")
+// The server's limits (web/lib/server/remote/validate.ts).
+private val IMDB_ID = Regex("^tt\\d{1,12}$")
+private val HEADER_NAME = Regex("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}$")
+private const val MAX_URL_LENGTH = 8192
+private const val MAX_TITLE_LENGTH = 300
 
 private fun String.isHttpUrl(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
