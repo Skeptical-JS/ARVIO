@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /*
  * Remote control: the messages this phone (controller) exchanges with a browser tab
- * (receiver) through a self-hosted server's /api/remote/* routes. Mirrors
+ * (receiver) through a self-hosted server's /api/remote/ routes. Mirrors
  * web/lib/remote/protocol.ts; the contract is web/docs/REMOTE-CONTROL.md. Change both
  * sides together.
  *
