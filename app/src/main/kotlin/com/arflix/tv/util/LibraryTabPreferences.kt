@@ -13,7 +13,7 @@ val LIBRARY_TAB_IDS = listOf("watchlists", "lists", "servers", "downloads", "cal
  */
 fun libraryTabsKey(profileId: String) = stringPreferencesKey("profile_${profileId}_library_tabs")
 
-fun readLibraryTabChoices(json: String?): Map<String, Boolean> = runCatching {
+fun readLibraryTabChoices(json: String?): Map<String, Boolean> = kotlin.runCatching {
     val value = JsonParser.parseString(json ?: "{}")
     if (!value.isJsonObject) return@runCatching emptyMap<String, Boolean>()
     value.asJsonObject.entrySet().mapNotNull { (id, choice) ->
