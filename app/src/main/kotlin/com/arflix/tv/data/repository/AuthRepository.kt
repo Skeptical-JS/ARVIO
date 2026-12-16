@@ -1060,29 +1060,59 @@ class AuthRepository @Inject constructor(
      * merge them into the server. Does not sync: the caller decides what the first sync does.
      */
     suspend fun activateSelfHostSession(session: SelfHostSession): Result<Unit> {
+        storeSelfHostSession(session).onFailure { return Result.failure(it) }
+        return signInToStoredSelfHostSession(session)
+    }
+
+    /**
+     * First half of [activateSelfHostSession]: stores [session] and points sync at its server, but
+     * does not announce the new account yet. Lets the caller upload this device's data before the
+     * auth-state observers pull from the server (a pull replaces this device's profiles).
+     * Finish with [signInToStoredSelfHostSession], or undo with [abandonSelfHostSession].
+     */
+    suspend fun storeSelfHostSession(session: SelfHostSession): Result<Unit> {
         // auth_prefs holds only the session (tokens, account id, the Supabase SDK's copy) and the
         // server address: replace all of it in one write, so the address is never stored without
         // its session (checkAuthState drops such an address).
         val userId = extractUserIdFromAccessToken(session.accessToken)
             ?: return Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_not_arvio)))
-        context.authDataStore.edit { prefs ->
-            prefs.clear()
-            prefs[SelfHostServerStore.URL_KEY] = session.baseUrl
-            prefs[PrefsKeys.ACCESS_TOKEN] = session.accessToken
-            prefs[PrefsKeys.REFRESH_TOKEN] = session.refreshToken
-            prefs[PrefsKeys.USER_ID] = userId
-            extractUserEmailFromAccessToken(session.accessToken)?.let { prefs[PrefsKeys.USER_EMAIL] = it }
+        try {
+            context.authDataStore.edit { prefs ->
+                prefs.clear()
+                prefs[SelfHostServerStore.URL_KEY] = session.baseUrl
+                prefs[PrefsKeys.ACCESS_TOKEN] = session.accessToken
+                prefs[PrefsKeys.REFRESH_TOKEN] = session.refreshToken
+                prefs[PrefsKeys.USER_ID] = userId
+                extractUserEmailFromAccessToken(session.accessToken)?.let { prefs[PrefsKeys.USER_EMAIL] = it }
+            }
+        } catch (e: java.io.IOException) {
+            abandonSelfHostSession()
+            return Result.failure(e)
         }
         SelfHostServer.set(session.baseUrl)
+        return Result.success(Unit)
+    }
+
+    /** Second half of [activateSelfHostSession]: signs in to the session [storeSelfHostSession] stored. */
+    suspend fun signInToStoredSelfHostSession(session: SelfHostSession): Result<Unit> {
         val result = signInWithSessionTokens(session.accessToken, session.refreshToken)
         if (result.isFailure) {
-            clearSelfHostServer()
-            _userProfile.value = null
-            _authState.value = AuthState.NotAuthenticated
+            abandonSelfHostSession()
         } else {
             AppLogger.breadcrumb("Auth", "selfhost_session_active")
         }
         return result
+    }
+
+    /**
+     * Undoes a connect that did not finish. The ARVIO Cloud session was already replaced, so this
+     * device ends signed out (its local data stays), never half signed in to the server.
+     */
+    suspend fun abandonSelfHostSession() {
+        runCatching { context.authDataStore.edit { prefs -> prefs.clear() } }
+        SelfHostServer.set(null)
+        _userProfile.value = null
+        _authState.value = AuthState.NotAuthenticated
     }
 
     /**

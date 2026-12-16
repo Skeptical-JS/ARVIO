@@ -398,6 +398,27 @@ class CloudSyncRepository @Inject constructor(
         markLocalStateDirtyNow()
     }
 
+    /**
+     * Uploads this device's snapshot (merged into the account's, as [pushLocalSnapshotToCloud]
+     * does) and runs [then] with the result before the sync lock is released. A pull started in
+     * the meantime (auth-state observers pull as soon as an account signs in, and a pull replaces
+     * this device's profiles with the account's) waits until [then] has signed in, or undone the
+     * connect after a failed upload.
+     */
+    suspend fun <T> pushLocalSnapshotThen(timeoutMs: Long, then: suspend (Result<Unit>) -> T): T =
+        cloudSyncMutex.withLock {
+            forgetOperationRemotePayload()
+            val pushed = try {
+                kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                    pushToCloudLocked(force = true, allowRemoteRestoreBeforePush = false)
+                } ?: Result.failure(java.io.IOException("Upload timed out"))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Result.failure(e)
+            }
+            then(pushed)
+        }
+
     private suspend fun markCloudPayloadApplied(payload: String, payloadHash: Int) {
         val cloudUpdatedAt = try { JSONObject(payload).optLong("updatedAt", 0L) } catch (e: Exception) { 0L }
         context.settingsDataStore.edit { prefs ->

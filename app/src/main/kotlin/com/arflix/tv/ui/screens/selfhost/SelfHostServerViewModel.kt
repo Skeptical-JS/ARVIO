@@ -168,25 +168,38 @@ class SelfHostServerViewModel @Inject constructor(
             FirstSync.USE_SERVER -> cloudSyncRepository.discardPendingLocalChanges()
         }
 
-        val activated = authRepository.activateSelfHostSession(session)
+        val activated = when (firstSync) {
+            FirstSync.MERGE_PHONE -> {
+                // Upload before the account is announced: the auth-state observers (Settings, the
+                // app) pull from the server as soon as it signs in, and that pull would replace
+                // this device's profiles before they reach the server. The upload merges into the
+                // server's document (profiles of both kept). A failed upload undoes the connect,
+                // leaving this device's data as it was.
+                val stored = authRepository.storeSelfHostSession(session)
+                if (stored.isFailure) {
+                    stored
+                } else {
+                    cloudSyncRepository.pushLocalSnapshotThen(60_000L) { pushed ->
+                        if (pushed.isSuccess) {
+                            authRepository.signInToStoredSelfHostSession(session)
+                        } else {
+                            authRepository.abandonSelfHostSession()
+                            Result.failure<Unit>(pushed.exceptionOrNull() ?: IllegalStateException())
+                        }
+                    }
+                }
+            }
+            FirstSync.USE_SERVER -> authRepository.activateSelfHostSession(session)
+        }
         if (activated.isFailure) {
             fail(activated.exceptionOrNull()?.message)
             return
         }
 
-        val synced = when (firstSync) {
-            FirstSync.MERGE_PHONE -> {
-                // The upload merges into the server's document (profiles of both kept); the pull
-                // then brings the merged result, including the server's profiles, to this device.
-                val pushed = withTimeoutOrNull(60_000L) { cloudSyncRepository.pushLocalSnapshotToCloud() }
-                pushed?.isSuccess == true && withTimeoutOrNull(60_000L) {
-                    cloudSyncRepository.pullFromCloud(pushPendingLocalFirst = false)
-                }.let { it != null && it != CloudSyncRepository.RestoreResult.FAILED }
-            }
-            FirstSync.USE_SERVER -> withTimeoutOrNull(60_000L) {
-                cloudSyncRepository.pullFromCloud(pushPendingLocalFirst = false)
-            }.let { it != null && it != CloudSyncRepository.RestoreResult.FAILED }
-        }
+        // MERGE_PHONE: the pull brings the merged result, including the server's profiles, here.
+        val synced = withTimeoutOrNull(60_000L) {
+            cloudSyncRepository.pullFromCloud(pushPendingLocalFirst = false)
+        }.let { it != null && it != CloudSyncRepository.RestoreResult.FAILED }
         runCatching { cloudSyncRepository.rememberRemoteRevision() }
 
         _uiState.update {
