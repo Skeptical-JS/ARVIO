@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Library's All page on phones and tablets -->
+    <string name="library_sections_title">Library sections</string>
+    <string name="library_sections_choose">Choose sections</string>
+    <string name="library_sort_filter">Sort and filter</string>
+    <string name="library_offline">Offline</string>
+    <string name="library_offline_ready">Ready to watch</string>
+    <string name="library_offline_hint">The rest of your library comes back when you reconnect.</string>
+    <!-- Its Downloads page -->
+    <string name="downloads_used">%1$s used</string>
+    <string name="downloads_free">%1$s free on this device</string>
+    <string name="downloads_storage_other">Other apps</string>
+    <string name="downloads_in_progress">In progress</string>
+    <string name="downloads_on_device">On this device</string>
+    <string name="downloads_select">Select</string>
+    <string name="downloads_select_item">Select %1$s</string>
+    <string name="downloads_delete_hint">Choose what to delete</string>
+    <string name="downloads_delete_count">Delete %1$d · %2$s</string>
+    <string name="downloads_delete_confirm">Delete the selected downloads?</string>
+    <string name="downloads_none_match">No downloads match</string>
+    <plurals name="downloads_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+</resources>

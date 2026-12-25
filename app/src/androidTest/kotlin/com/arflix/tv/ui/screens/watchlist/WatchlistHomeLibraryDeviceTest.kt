@@ -53,7 +53,7 @@ class WatchlistHomeLibraryDeviceTest {
     }
     @Test fun mobileCanSwitchSavedSourcesDuringLoading() {
         show(DeviceType.PHONE)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performScrollTo().performClick()
         choose("Jellyfin A"); choose("Emby A")
         compose.runOnIdle { assertEquals(HomeServerKind.EMBY, model.libraryState.value.selectedProvider); assertTrue(model.libraryState.value.isLoading) }
         verify { client wasNot Called }
@@ -61,7 +61,7 @@ class WatchlistHomeLibraryDeviceTest {
 
     @Test fun librariesArrivingAfterOpeningHomeserverAreSelectedAutomatically() {
         show(DeviceType.PHONE, initiallyConnected = false)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performScrollTo().performClick()
         compose.runOnIdle { assertNull(model.libraryState.value.selectedSourceRef) }
         loadSavedLibraries()
         compose.waitUntil(timeoutMillis = 3_000) { model.libraryState.value.selectedSourceRef != null }
@@ -75,10 +75,14 @@ class WatchlistHomeLibraryDeviceTest {
     }
     private fun choose(server: String) {
         val candidate = model.libraryState.value.libraries.first { it.serverName == server }
-        if(compose.onAllNodesWithTag("library-source-picker").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("library-source-picker").performClick()
         val tag = "library-source-server_${candidate.sourceRef}"
-        compose.onNodeWithTag("library-sources").performScrollToNode(hasTestTag(tag))
-        compose.onNodeWithTag(tag).performClick()
+        if(compose.onAllNodesWithTag("library-source-picker").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
+            compose.onNodeWithTag(tag).performScrollTo().performClick()
+        } else {
+            compose.onNodeWithTag("library-sources").performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).performClick()
+        }
         compose.waitForIdle()
     }
 

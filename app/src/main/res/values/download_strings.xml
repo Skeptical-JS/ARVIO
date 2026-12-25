@@ -2,10 +2,8 @@
 <resources>
     <!-- Offline downloads (GitHub APK build, phones and tablets) -->
     <string name="downloads_title">Downloads</string>
-    <string name="downloads_settings_desc">Films and episodes saved to watch offline</string>
     <string name="downloads_empty">Nothing downloaded yet</string>
     <string name="downloads_empty_hint">Open a film or episode, choose Play, then tap the download button next to a source.</string>
-    <string name="downloads_storage">%1$s used · %2$s free</string>
     <string name="download_source">Download</string>
     <string name="download_confirm_title">Download for offline?</string>
     <string name="download_confirm_size">Size: %1$s. Free space: %2$s.</string>
@@ -22,7 +20,6 @@
     <string name="download_retry">Retry</string>
     <string name="download_delete">Delete</string>
     <string name="download_play">Play</string>
-    <string name="download_delete_confirm">Delete this download?</string>
     <string name="download_progress">%1$s of %2$s</string>
     <string name="download_status_queued">Waiting</string>
     <string name="download_status_downloading">Downloading</string>

@@ -42,6 +42,7 @@ class OledLibraryDeviceTest {
     private var previousLayout: String? = null
     private var profile = "default"
     private var opened: Int? = null
+    private var device = DeviceType.TV
 
     @After fun restore(): Unit = runBlocking {
         compose.activity.settingsDataStore.edit { prefs ->
@@ -69,10 +70,10 @@ class OledLibraryDeviceTest {
             val after = compose.onNodeWithTag("library-card-0").fetchSemanticsNode().boundsInRoot
             assertEquals(first.top, after.top, 2f)
         }
-        if(compose.activity.resources.configuration.screenWidthDp >= 600) compose.onNodeWithTag("library-source-my_watchlist").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        if(device == DeviceType.TV) compose.onNodeWithTag("library-source-my_watchlist").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         capture("watchlists-horizontal")
         assertBackdropFadesToBlack()
-        compose.onNodeWithText("Filters").performClick()
+        filters().performClick()
         compose.onNodeWithText("Title A-Z").assertIsDisplayed().performClick()
         capture("filters-right")
         compose.onNode(hasTestTag("library-drawer-close") or hasText("Close") or hasText("Close ×")).performClick()
@@ -92,18 +93,18 @@ class OledLibraryDeviceTest {
         capture("server-libraries")
     }
 
-    @Test fun tabletSidebarScrollsToTheLastSource() {
+    @Test fun tabletSourceMenuScrollsToTheLastSource() {
         show(false, deviceOverride = DeviceType.TABLET, serverCount = 32)
         compose.onNodeWithText("Homeserver").performClick()
-        compose.onNodeWithTag("library-sources").performScrollToKey("server_fixture-library-31")
-        compose.onNodeWithTag("library-source-server_fixture-library-31").assertIsDisplayed().performClick()
+        openSourceMenu()
+        compose.onNodeWithTag("library-source-server_fixture-library-31").performScrollTo().assertIsDisplayed().performClick()
         verify { model.selectLibrary("fixture-library-31") }
     }
 
-    @Test fun phoneSourceDrawerStillScrollsToTheLastSource() {
+    @Test fun phoneSourceMenuScrollsToTheLastSource() {
         show(false, deviceOverride = DeviceType.PHONE, serverCount = 32)
         compose.onNodeWithText("Homeserver").performScrollTo().performClick()
-        compose.onNodeWithTag("library-source-picker").performClick()
+        openSourceMenu()
         compose.onNodeWithTag("library-source-server_fixture-library-31").performScrollTo().assertIsDisplayed().performClick()
         verify { model.selectLibrary("fixture-library-31") }
     }
@@ -161,7 +162,7 @@ class OledLibraryDeviceTest {
         compose.onNodeWithText("\"$longQuery\"").assertIsDisplayed()
         val clearIcon = compose.onNodeWithContentDescription("Clear search", useUnmergedTree = true).assertIsDisplayed()
         assertTrue("The query's clear icon must not be squeezed out", clearIcon.fetchSemanticsNode().boundsInRoot.width >= 16f * density - 1f)
-        compose.onNodeWithText("Filters").assertIsDisplayed()
+        filters().assertIsDisplayed()
         compose.onNodeWithTag("library-source-picker").assertIsDisplayed()
         compose.onNodeWithText("\"$longQuery\"").performTouchInput { click() }
         compose.onNodeWithText("\"$longQuery\"").assertDoesNotExist()
@@ -343,12 +344,20 @@ class OledLibraryDeviceTest {
             previousLayout=context.settingsDataStore.data.first()[key]
             context.settingsDataStore.edit { it[key]=if(poster) "Poster" else "Landscape" }
         }
-        val device = deviceOverride ?: if(InstrumentationRegistry.getArguments().getString("formFactor") == "tablet") DeviceType.TABLET else if(context.resources.configuration.screenWidthDp < 600) DeviceType.PHONE else DeviceType.TV
+        device = deviceOverride ?: if(InstrumentationRegistry.getArguments().getString("formFactor") == "tablet") DeviceType.TABLET else if(context.resources.configuration.screenWidthDp < 600) DeviceType.PHONE else DeviceType.TV
         compose.setContent { CompositionLocalProvider(LocalDeviceType provides device, LocalAccentColorOverride provides Color.White) {
             WatchlistScreen(model,currentProfile=Profile(id="fixture", name="P", avatarColor=0xFF242426L),onNavigateToDetails={ _,id -> opened=id })
         } }
         compose.waitForIdle()
+        // Phones and tablets open on the All page.
+        if (device != DeviceType.TV) {
+            compose.onNodeWithTag("library-tab-watchlists").performScrollTo().performClick()
+            compose.waitForIdle()
+        }
     }
+    private fun filters() = if (device == DeviceType.TV) compose.onNodeWithText("Filters") else compose.onNodeWithTag("library-filters")
+    private fun openSourceMenu() =
+        compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
     private fun card(index: Int) = compose.onAllNodes(hasAnyAncestor(hasTestTag("library-card-$index")) and hasClickAction()).onFirst()
     private fun assertBackdropFadesToBlack() {
         val bounds = compose.onNodeWithTag("collection_backdrop").fetchSemanticsNode().boundsInRoot

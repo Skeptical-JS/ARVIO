@@ -96,7 +96,7 @@ class WatchlistScrollDeviceTest {
     @Test fun mobilePaginationDoesNotResetScrollToFirstItem() = verifyAppend(false)
     private fun verifyAppend(poster: Boolean) {
         show(DeviceType.PHONE, poster)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performScrollTo().performClick()
         val grid = compose.onNodeWithTag("library-grid")
         grid.performScrollToIndex(30)
         val before = grid.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
