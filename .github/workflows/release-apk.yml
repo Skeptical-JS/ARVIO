@@ -1,7 +1,8 @@
-name: Offline downloads APK (fork)
+name: Build and release APK
 
-# Builds the GitHub APK with offline downloads for a personal fork. It installs next to the
-# official app (as com.arvio.tv.beta) and never self-updates to the official release.
+# Builds the personal GitHub APK (com.arvio.tv.beta, next to the official app). A push to main
+# also publishes it as a GitHub release, which installed copies find, download and offer to
+# install. Other branches only build and test.
 #
 # Required repository secret (Settings > Secrets and variables > Actions):
 #   TMDB_API_KEY                           your own TMDB v3 API key: titles, artwork and the IMDb
@@ -13,18 +14,22 @@ name: Offline downloads APK (fork)
 #   MDBLIST_CLIENT_ID
 #   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
 #                                          a fixed signing key, so each new APK installs as an
-#                                          update; without it every build needs a reinstall
+#                                          update; without it nothing is released
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - feature/offline-downloads
-      - feature/remote-control
+      - main
+      - 'feature/**'
+      - 'claude/**'
+
+permissions:
+  contents: read
 
 concurrency:
-  group: offline-fork-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   tests:
@@ -48,6 +53,9 @@ jobs:
     name: Build APK
     if: github.repository != 'ProdigyV21/ARVIO'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.signing.outputs.signed }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -81,6 +89,7 @@ jobs:
           done
 
       - name: Prepare signing key
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -91,20 +100,56 @@ jobs:
             echo "::warning::No KEYSTORE_BASE64 secret: this APK is signed with a throwaway key and the next one will not install as an update."
             exit 0
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/offline.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/arvio.keystore"
           printf '%s\n' \
-            "storeFile=$RUNNER_TEMP/offline.keystore" \
+            "storeFile=$RUNNER_TEMP/arvio.keystore" \
             "storePassword=$KEYSTORE_PASSWORD" \
             "keyAlias=$KEY_ALIAS" \
             "keyPassword=$KEY_PASSWORD" \
             > keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
-        run: ./gradlew assembleSideloadRelease -PofflineFork=true --no-daemon
+        run: >-
+          ./gradlew assembleSideloadRelease --no-daemon -PofflineFork=true
+          -PupdateRepository="$GITHUB_REPOSITORY" -PbuildNumber="$GITHUB_RUN_NUMBER"
+
+      - name: Name the APK after its version
+        id: version
+        run: |
+          version="$(./gradlew -q printVersionName --no-daemon -PbuildNumber="$GITHUB_RUN_NUMBER" | tail -n 1)"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || { echo "::error::Unexpected version '$version'"; exit 1; }
+          apks=(app/build/outputs/apk/sideload/release/*.apk)
+          [ "${#apks[@]}" -eq 1 ] || { echo "::error::Expected one APK, found ${#apks[@]}"; exit 1; }
+          mkdir -p dist
+          cp "${apks[0]}" "dist/arvio-$version.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: arvio-offline-${{ github.run_number }}
-          path: app/build/outputs/apk/sideload/release/*.apk
+          name: arvio-apk
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish release
+    needs: [tests, apk]
+    # An APK signed with a throwaway key cannot install over the previous one.
+    if: github.ref == 'refs/heads/main' && needs.apk.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: arvio-apk
+          path: dist
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: >-
+          gh release create "v$VERSION" "dist/arvio-$VERSION.apk" --target "$GITHUB_SHA"
+          --title "ARVIO $VERSION" --generate-notes --latest

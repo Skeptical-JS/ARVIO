@@ -56,9 +56,16 @@ val downloadSherpaOnnx = tasks.register("downloadSherpaOnnx") {
 
 val discordSdkAar = layout.projectDirectory.file("libs/discord_partner_sdk.aar").asFile
 val hasDiscordSdk = discordSdkAar.isFile
-// Personal fork build with offline downloads (-PofflineFork=true): installs next to the official
+// Personal build with offline downloads (-PofflineFork=true): installs next to the official
 // app as com.arvio.tv.beta, never self-updates to the official APK, and sends no crash reports.
 val offlineFork = providers.gradleProperty("offlineFork").orNull == "true"
+// Personal builds update themselves only from the releases of the repository that built them:
+// -PupdateRepository=owner/name with -PbuildNumber=N (see .github/workflows/release-apk.yml).
+val updateRepository = providers.gradleProperty("updateRepository").orNull?.takeIf { it.isNotBlank() }
+    ?.also { require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(it)) { "updateRepository must be owner/name" } }
+val buildNumber = providers.gradleProperty("buildNumber").orNull?.takeIf { it.isNotBlank() }
+    ?.let { requireNotNull(it.toIntOrNull()?.takeIf { n -> n in 1..9_999 }) { "buildNumber must be 1..9999" } }
+require(updateRepository == null || buildNumber != null) { "updateRepository needs a buildNumber" }
 val includeX86Abis = providers.gradleProperty("includeX86Abis")
     .orNull
     ?.toBooleanStrictOrNull() == true
@@ -101,8 +108,15 @@ android {
         targetSdk = 36
         versionCode = 327
         versionName = "2.6"
-        buildConfigField("String", "GITHUB_OWNER", "\"ProdigyV21\"")
-        buildConfigField("String", "GITHUB_REPO", "\"ARVIO\"")
+        if (buildNumber != null) {
+            // Every numbered build is newer than the last one: 2.6 build 12 is 2.6.0.12. Padded to
+            // three parts, so that the first build of a later 2.6.1 still sorts after it.
+            versionCode = versionCode!! * 10_000 + buildNumber
+            versionName = (versionName!!.split(".") + listOf("0", "0")).take(3).joinToString(".") + ".$buildNumber"
+        }
+        val releasesRepository = updateRepository ?: "ProdigyV21/ARVIO"
+        buildConfigField("String", "GITHUB_OWNER", "\"${releasesRepository.substringBefore('/')}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"${releasesRepository.substringAfter('/')}\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
         buildConfigField("Boolean", "PARTNER_MANAGEMENT_ENABLED", (providers.gradleProperty("partnerManagement").orNull == "true").toString())
         // Use the same resolution for generated values and release validation.
@@ -183,7 +197,7 @@ android {
         }
         create("sideload") {
             dimension = "distribution"
-            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", (!offlineFork).toString())
+            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", (!offlineFork || updateRepository != null).toString())
             if (offlineFork) {
                 applicationIdSuffix = ".beta"
                 versionNameSuffix = "-offline"
@@ -758,3 +772,9 @@ dependencies {
 }
 
 
+
+// The version of this build, for the release workflow: gradlew -q printVersionName -PbuildNumber=N
+tasks.register("printVersionName") {
+    val name = android.defaultConfig.versionName
+    doLast { println(name) }
+}

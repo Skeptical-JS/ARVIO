@@ -74,6 +74,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -6504,6 +6505,8 @@ class HomeViewModel @Inject constructor(
 
     fun checkForAppUpdates(silent: Boolean = false) {
         if (!appUpdateRepository.supportsSelfUpdate()) return
+        // A download or install already under way must not be reset by another check.
+        if (updateStatusManager.isBusy) return
 
         viewModelScope.launch {
             if (!silent) {
@@ -6516,7 +6519,11 @@ class HomeViewModel @Inject constructor(
                 val isNewer = com.arflix.tv.updater.VersionUtils.isRemoteNewer(update.tag, localVer)
 
                 if (isNewer) {
-                    updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.UpdateAvailable(update))
+                    if (silent && shouldDownloadAutomatically(update)) {
+                        startUpdateDownload(update, automatic = true)
+                    } else {
+                        updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.UpdateAvailable(update))
+                    }
                 } else {
                     if (!silent) {
                         _uiState.value = _uiState.value.copy(
@@ -6549,28 +6556,60 @@ class HomeViewModel @Inject constructor(
         } ?: return
 
         if (!appUpdateRepository.supportsSelfUpdate()) return
+        startUpdateDownload(update, automatic = false)
+    }
 
+    /**
+     * A new release found at startup downloads on its own, except one the user ignored, in quiet
+     * mode, or on a metered connection (an APK is well over 100 MB); those ask first, as before.
+     */
+    private suspend fun shouldDownloadAutomatically(update: com.arflix.tv.updater.AppUpdate): Boolean {
+        if (updatePreferences.quietNotifications.first()) return false
+        if (updateStatusManager.sessionIgnoredTag == update.tag || updatePreferences.ignoredTag.first() == update.tag) return false
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+        return connectivity != null && !connectivity.isActiveNetworkMetered
+    }
+
+    /**
+     * [automatic] stops at the "ready to install" dialog: installing closes the app, so that stays
+     * the user's press. If it fails, the update is offered for a manual download instead.
+     */
+    private fun startUpdateDownload(update: com.arflix.tv.updater.AppUpdate, automatic: Boolean) {
         downloadJob = viewModelScope.launch {
             updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.Downloading(0f, update))
 
             val safeName = update.assetName.replace(HomeVMRegexes.FILE_NAME_REGEX, "_")
             val dest = java.io.File(java.io.File(context.cacheDir, "updates"), safeName)
 
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                apkDownloader.download(update.assetUrl, dest) { downloaded, total ->
-                    val progress = if (total != null && total > 0L) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else null
-
-                    updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.Downloading(progress, update))
+            val result = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    apkDownloader.reuseOrDownload(update, dest) { downloaded, total ->
+                        ensureActive()
+                        updateStatusManager.updateStatus(
+                            com.arflix.tv.updater.UpdateStatus.Downloading(
+                                com.arflix.tv.updater.downloadProgress(downloaded, total), update
+                            )
+                        )
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Cancelled, or Home went away: leave the update on offer, not "downloading" forever.
+                updateStatusManager.downloadStopped()
+                throw e
             }
 
             result.onSuccess { file ->
                 updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.ReadyToInstall(file.absolutePath, update))
-                // Automatically prompt install once downloaded
-                installAppUpdateOrRequestPermission()
+                if (automatic) {
+                    _uiState.value = _uiState.value.copy(showAppUpdateDialog = true)
+                } else {
+                    installAppUpdateOrRequestPermission()
+                }
             }.onFailure { error ->
+                if (automatic) {
+                    updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.UpdateAvailable(update))
+                    return@onFailure
+                }
                 updateStatusManager.updateStatus(
                     com.arflix.tv.updater.UpdateStatus.Failure(error.message ?: context.getString(R.string.update_download_failed), update)
                 )

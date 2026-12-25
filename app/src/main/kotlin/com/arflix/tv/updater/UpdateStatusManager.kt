@@ -70,6 +70,19 @@ class UpdateStatusManager @Inject constructor() {
         _status.value = statusWithContext
     }
 
+    /** An update is downloading, downloaded or installing: a new check would lose it. */
+    val isBusy: Boolean
+        get() = when (_status.value) {
+            is UpdateStatus.Downloading, is UpdateStatus.ReadyToInstall, is UpdateStatus.Installing -> true
+            else -> false
+        }
+
+    /** A download was cancelled before it finished; the update stays on offer. */
+    fun downloadStopped() {
+        val current = _status.value as? UpdateStatus.Downloading ?: return
+        updateStatus(UpdateStatus.UpdateAvailable(current.update))
+    }
+
     /** Moves the copy progress of an install in progress; ignored once the status moved on. */
     fun setInstallPreparing(progress: Float?) {
         val current = _status.value as? UpdateStatus.Installing ?: return

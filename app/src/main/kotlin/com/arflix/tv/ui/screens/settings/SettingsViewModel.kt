@@ -116,6 +116,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -5312,6 +5313,11 @@ class SettingsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(showAppUpdateDialog = force)
             return
         }
+        // Opening Settings must not reset a download or install already under way.
+        if (updateStatusManager.isBusy) {
+            if (force) _uiState.value = _uiState.value.copy(showAppUpdateDialog = true)
+            return
+        }
 
         viewModelScope.launch {
             updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.Checking)
@@ -5385,14 +5391,21 @@ class SettingsViewModel @Inject constructor(
             val safeName = update.assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val dest = File(File(context.cacheDir, "updates"), safeName)
 
-            val result = withContext(Dispatchers.IO) {
-                apkDownloader.download(update.assetUrl, dest) { downloaded, total ->
-                    val progress = if (total != null && total > 0L) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else null
-
-                    updateStatusManager.updateStatus(com.arflix.tv.updater.UpdateStatus.Downloading(progress, update))
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    apkDownloader.reuseOrDownload(update, dest) { downloaded, total ->
+                        ensureActive()
+                        updateStatusManager.updateStatus(
+                            com.arflix.tv.updater.UpdateStatus.Downloading(
+                                com.arflix.tv.updater.downloadProgress(downloaded, total), update
+                            )
+                        )
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Cancelled, or Settings was closed: leave the update on offer.
+                updateStatusManager.downloadStopped()
+                throw e
             }
 
             result.onSuccess { file ->
