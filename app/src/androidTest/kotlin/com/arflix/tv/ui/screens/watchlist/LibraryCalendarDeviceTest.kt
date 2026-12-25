@@ -136,9 +136,11 @@ class LibraryCalendarDeviceTest {
         val normalTabs = compose.onNodeWithTag("library-section-tabs").getUnclippedBoundsInRoot()
         val normalCalendarTab = compose.onNodeWithText("Calendar").getUnclippedBoundsInRoot()
         val normalTabHeight = normalCalendarTab.bottom - normalCalendarTab.top
-        // Homeserver shows only with a connected server, Downloads only on phones and tablets.
-        LibrarySection.entries.filter { compose.onAllNodesWithText(it.label).fetchSemanticsNodes().isNotEmpty() }.forEach { section ->
-            compose.onNodeWithText(section.label).performClick()
+        // Homeserver shows only with a connected server, Downloads only in the GitHub APK, where the
+        // storage it takes shares the row with the tabs.
+        LibrarySection.entries.filter { it != LibrarySection.DOWNLOADS }
+            .filter { compose.onAllNodesWithTag("library-tab-${it.id}").fetchSemanticsNodes().isNotEmpty() }.forEach { section ->
+            compose.onNodeWithTag("library-tab-${section.id}").performClick()
             compose.waitForIdle()
             assertEquals("All Library sections keep the same compact tab spacing", normalTabs,
                 compose.onNodeWithTag("library-section-tabs").getUnclippedBoundsInRoot())

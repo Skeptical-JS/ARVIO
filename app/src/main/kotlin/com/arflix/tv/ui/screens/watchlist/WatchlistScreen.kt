@@ -103,13 +103,12 @@ import com.arflix.tv.ui.screens.collections.CollectionSpotlight
 import com.arflix.tv.ui.screens.collections.collectionSpotlightHeight
 import kotlinx.coroutines.delay
 import com.arflix.tv.ui.theme.BackgroundCard
-import com.arflix.tv.ui.theme.BackgroundDark
 import com.arflix.tv.ui.theme.BackgroundElevated
 import java.time.LocalDate
 
 /** [id] is what a profile's show/hide choice for the tab is stored under, see [com.arflix.tv.util.libraryTabsKey]. */
 internal enum class LibrarySection(val label: String, val id: String) {
-    /** Phones and tablets: a shelf of every other section. Always there, so it has no show/hide choice. */
+    /** A shelf of every other section. Always there, so it has no show/hide choice. */
     OVERVIEW("All", "all"),
     DOWNLOADS("Downloads", "downloads"), WATCHLISTS("Watchlists", "watchlists"), LISTS("My lists", "lists"),
     SERVERS("Homeserver", "servers"), CALENDAR("Calendar", "calendar")
@@ -192,13 +191,13 @@ fun WatchlistScreen(
     val scrollScope = rememberCoroutineScope()
     val tabChoices by viewModel.libraryTabChoices.collectAsStateWithLifecycle()
     val hasHomeServer by viewModel.hasHomeServer.collectAsStateWithLifecycle()
-    // Downloads exist in the GitHub APK on phones and tablets, and belong to a profile.
-    val downloadsAvailable = touch && com.arflix.tv.download.OfflineDownloadService.isAvailable && currentProfile != null
-    val visibleSections = remember(tabChoices, hasHomeServer, downloadsAvailable, openCalendar, touch) {
-        libraryVisibleSections(tabChoices, hasHomeServer, downloadsAvailable, forceCalendar = openCalendar, overview = touch)
+    // Downloads exist in the GitHub APK and belong to a profile.
+    val downloadsAvailable = com.arflix.tv.download.OfflineDownloadService.isAvailable && currentProfile != null
+    val visibleSections = remember(tabChoices, hasHomeServer, downloadsAvailable, openCalendar) {
+        libraryVisibleSections(tabChoices, hasHomeServer, downloadsAvailable, forceCalendar = openCalendar, overview = true)
     }
     var chosenSection by rememberSaveable(openCalendar) { mutableStateOf(
-        if (openCalendar) LibrarySection.CALENDAR else if (touch) LibrarySection.OVERVIEW else LibrarySection.WATCHLISTS) }
+        if (openCalendar) LibrarySection.CALENDAR else LibrarySection.OVERVIEW) }
     // A hidden tab falls back to the first one shown, without forgetting the choice: the
     // Homeserver tab comes back once the server's connection is read.
     val section = if (chosenSection in visibleSections) chosenSection else visibleSections.first()
@@ -223,6 +222,11 @@ fun WatchlistScreen(
     var initialFocusPlaced by remember { mutableStateOf(false) }
     val filterButton = remember { FocusRequester() }
     val topFocus = remember { FocusRequester() }
+    // TV: the tabs have the focus; the artwork behind the All and Downloads pages; and the download
+    // that the All page asked the Downloads page to show.
+    var tabsFocused by remember { mutableStateOf(false) }
+    var paneBackdrop by remember { mutableStateOf<String?>(null) }
+    var startDownload by rememberSaveable { mutableStateOf<String?>(null) }
     val scopeSources = remember(state.sources, servers.libraries, iptv.libraries, section) {
         if(section == LibrarySection.SERVERS) servers.libraries.map { WatchlistSourceItem.HomeServer(it) } +
             iptv.libraries.map { WatchlistSourceItem.IptvVod(it) }
@@ -276,15 +280,13 @@ fun WatchlistScreen(
             }
         }
     }
-    var focusedPreviewKey by rememberSaveable(currentProfile?.id, sourceKey) { mutableStateOf<String?>(null) }
     // Phones show the spotlight only above the first row, so it always previews the first title;
     // following the scroll position fetched details for every row while the spotlight was off screen.
-    val previewCandidate = if (touch) items.firstOrNull()
-        else items.firstOrNull { libraryPreviewKey(it) == focusedPreviewKey } ?: items.firstOrNull()
+    val previewCandidate = if (touch) items.firstOrNull() else null
     var readyPreview by remember(currentProfile?.id, sourceKey) { mutableStateOf<LibraryPreview?>(null) }
     val activePreview = readyPreview ?: previewCandidate?.let { LibraryPreview(it) }
     val previewItem = activePreview?.item
-    // One catalog identity for the spotlight and the backdrop behind the whole page.
+    // One catalog identity for the spotlight and the backdrop behind it.
     val previewCatalog = remember(sourceKey, state.selectedSource.title, scopeSources, selectedId) {
         CatalogConfig(sourceKey, scopeSources.firstOrNull { it.id == selectedId }?.title
             ?: state.selectedSource.title, CatalogSourceType.PREINSTALLED)
@@ -322,7 +324,7 @@ fun WatchlistScreen(
         sourcesOpen = false
     }
     fun selectSection(next: LibrarySection) {
-        chosenSection = next; openedList = null; query = ""; mediaFilter = null
+        chosenSection = next; openedList = null; query = ""; mediaFilter = null; paneBackdrop = null; startDownload = null
         com.arflix.tv.ui.components.MobileTabBar.reveal()
         search = false; sourcesOpen = false; filters = false
         if (next == LibrarySection.WATCHLISTS || next == LibrarySection.OVERVIEW) viewModel.selectSource(WatchlistSourceItem.MyWatchlist.id)
@@ -330,6 +332,9 @@ fun WatchlistScreen(
             servers.libraries.firstOrNull()?.let { viewModel.selectLibraryProvider(it.serverKind); viewModel.selectLibrary(it.sourceRef) }
                 ?: iptv.libraries.firstOrNull()?.let { viewModel.selectIptvLibrary(iptvLibraryKey(it)) }
         }
+    }
+    fun openList(source: WatchlistSourceItem) {
+        selectSection(LibrarySection.LISTS); openedList = source.id; viewModel.selectSource(source.id)
     }
     BackHandler(!search && !filters && !sourcesOpen && !editTabs) {
         when { openedList != null -> openedList = null; !touch && !topFocused -> topFocus.requestFocus(); else -> onBack() }
@@ -380,11 +385,8 @@ fun WatchlistScreen(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).testTag("oled-library")) {
-        // TV: the focused title's artwork runs edge to edge behind the top bar, tabs and grid,
-        // so the page reads as one surface instead of a header, a side column and a grid box.
-        if (!touch && !calendarMode && !collections && items.isNotEmpty()) {
-            CollectionBackdrop(previewCatalog, previewItem, false, maxHeight * 0.8f, background = Color.Black)
-        }
+        // TV: artwork of the highlighted title behind the top bar, the tabs and the page.
+        if (!touch && (overviewMode || downloadsMode)) TvLibraryBackdrop(paneBackdrop, Modifier.align(Alignment.TopEnd))
         val compact = touch && (maxWidth < 700.dp || maxHeight < 500.dp)
         // Phone in landscape: the side rail already carries the profile, so drop the big header.
         val landscapeTouch = touch && maxHeight < 500.dp && maxWidth > maxHeight
@@ -455,33 +457,23 @@ fun WatchlistScreen(
                 // Phone in landscape: there is no header to hold it.
                 if (landscapeTouch && !calendarMode) LibraryIconButton(Icons.Outlined.Search, tr("Search library"),
                     onClick = { filters = false; search = true })
-            } else Row(Modifier.fillMaxWidth().testTag("library-section-tabs")
-                .heightIn(min = 48.dp)
-                .padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                visibleSections.forEachIndexed { index, entry ->
-                    val tabModifier = (if(index == 0) Modifier.focusRequester(firstTab).onGloballyPositioned {
-                            if(!initialFocusPlaced) { initialFocusPlaced = true; firstTab.requestFocus() }
-                        } else if (entry == LibrarySection.CALENDAR) Modifier.focusRequester(calendarTab) else Modifier)
-                    LibraryTab(entry.title(), selected = section == entry, modifier = tabModifier,
-                        onClick = { selectSection(entry) })
+            } else Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).testTag("library-section-tabs").onFocusChanged { tabsFocused = it.hasFocus }
+                    // Up from the page always lands on the open tab, whatever was above the focused card.
+                    .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) firstTab.requestFocus() } }.focusGroup()
+                    .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    visibleSections.forEach { entry ->
+                        val tabModifier = (if (section == entry) Modifier.focusRequester(firstTab).onGloballyPositioned {
+                                if (!initialFocusPlaced) { initialFocusPlaced = true; firstTab.requestFocus() }
+                            } else Modifier).then(if (entry == LibrarySection.CALENDAR) Modifier.focusRequester(calendarTab) else Modifier)
+                        LibraryTab(entry.title(), selected = section == entry, modifier = tabModifier.testTag("library-tab-${entry.id}"),
+                            onClick = { selectSection(entry) })
+                    }
                 }
-                OledControl("", icon = Icons.Outlined.Edit, iconDescription = stringResource(R.string.library_tabs_edit),
-                    modifier = Modifier.testTag("library-edit-tabs"),
-                    onClick = { sourcesOpen = false; filters = false; editTabs = true })
-                if (!paneMode) {
-                    Spacer(Modifier.weight(1f))
-                    val serverTotal = servers.totalCount.takeIf { serverMode && mediaFilter == null }
-                    val shownCount = if (collections) scopeSources.size else serverTotal ?: items.size
-                    Text(if(collections) "$shownCount ${tr(if (shownCount == 1) "list" else "lists")}"
-                        else "$shownCount${if(serverTotal == null && hasMore) "+" else ""} ${tr(if (shownCount == 1 && !hasMore) "title" else "titles")}",
-                        color = Color.LightGray, fontSize = 13.sp)
-                    // An active search is visible and clearable, not only implied by a lower count.
-                    if (query.isNotEmpty()) OledControl("\"$query\"", selected = true, trailingIcon = Icons.Default.Close,
-                        trailingIconDescription = tr("Clear search"), modifier = Modifier.widthIn(max = 220.dp), onClick = { query = "" })
-                    OledControl("⌕", onClick = { sourcesOpen = false; filters = false; search = true })
-                    if(collections) OledControl("+ " + tr("New list"), onClick = { onNavigateToSettings("catalogs") })
-                    OledControl(tr("Filters"), modifier = Modifier.focusRequester(filterButton), onClick = { sourcesOpen = false; filters = true })
+                if (!online) LibraryOfflinePill()
+                if (downloadsMode && currentProfile != null) Box(Modifier.padding(start = 14.dp)) {
+                    com.arflix.tv.ui.screens.downloads.TvDownloadsStorage(currentProfile.id)
                 }
             }
             if (touch && !calendarMode) {
@@ -490,23 +482,56 @@ fun WatchlistScreen(
                     compact = true, selected = true, trailingIcon = Icons.Default.Close,
                     trailingIconDescription = tr("Clear search"), onClick = { query = "" })
             }
-            if (overviewMode) {
+            val overviewShelves = buildList {
+                if (LibrarySection.WATCHLISTS in visibleSections) add(LibraryShelf(LibrarySection.WATCHLISTS, items, state.isLoading))
+                if (LibrarySection.SERVERS in visibleSections) add(LibraryShelf(LibrarySection.SERVERS, servers.items, servers.isLoading,
+                    iptv.selectedLibrary?.name?.takeIf { iptv.active }
+                        ?: servers.libraries.firstOrNull { it.sourceRef == servers.selectedSourceRef }?.let { it.collectionName.ifBlank { it.title } }))
+            }
+            val overviewLists = if (LibrarySection.LISTS in visibleSections) librarySources(state.sources, LibrarySection.LISTS) else emptyList()
+            if (overviewMode && !touch) {
+                TvLibraryOverview(
+                    profileId = currentProfile?.id.orEmpty(),
+                    online = online,
+                    showDownloads = LibrarySection.DOWNLOADS in visibleSections,
+                    shelves = overviewShelves,
+                    lists = overviewLists,
+                    logos = logos,
+                    ensureLogo = viewModel::ensureLogo,
+                    loadPreview = viewModel::loadLibraryPreview,
+                    collectionCover = viewModel::collectionCover,
+                    onOpenDownload = { group ->
+                        group.downloads.singleOrNull()?.let(onPlayDownload) ?: run {
+                            selectSection(LibrarySection.DOWNLOADS); startDownload = group.key
+                        }
+                    },
+                    onOpenUnfinished = { selectSection(LibrarySection.DOWNLOADS); startDownload = it.id },
+                    onOpenDetails = { onNavigateToDetails(it.mediaType, it.id) },
+                    onOpenList = { source ->
+                        openList(source)
+                        // The card is gone with its page; the list it opened starts at its tab.
+                        scrollScope.launch { withFrameNanos { }; withFrameNanos { }; runCatching { firstTab.requestFocus() } }
+                    },
+                    onBackdrop = { paneBackdrop = it },
+                    onFindTitles = onNavigateToSearch,
+                    onChooseSections = { editTabs = true },
+                    error = state.error ?: servers.error.takeIf { usesServer },
+                    onRetry = { viewModel.refresh(); if (usesServer) viewModel.refreshLibrary() },
+                    edge = edge,
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (overviewMode) {
                 LibraryOverview(
                     profileId = currentProfile?.id.orEmpty(),
                     query = query,
                     online = online,
                     showDownloads = LibrarySection.DOWNLOADS in visibleSections,
-                    shelves = buildList {
-                        if (LibrarySection.WATCHLISTS in visibleSections) add(LibraryShelf(LibrarySection.WATCHLISTS, items, state.isLoading))
-                        if (LibrarySection.SERVERS in visibleSections) add(LibraryShelf(LibrarySection.SERVERS, servers.items, servers.isLoading,
-                            iptv.selectedLibrary?.name?.takeIf { iptv.active }
-                                ?: servers.libraries.firstOrNull { it.sourceRef == servers.selectedSourceRef }?.let { it.collectionName.ifBlank { it.title } }))
-                    },
-                    lists = if (LibrarySection.LISTS in visibleSections) librarySources(state.sources, LibrarySection.LISTS) else emptyList(),
+                    shelves = overviewShelves,
+                    lists = overviewLists,
                     collectionCover = viewModel::collectionCover,
                     onOpenSection = ::selectSection,
                     onOpenDetails = { onNavigateToDetails(it.mediaType, it.id) },
-                    onOpenList = { source -> selectSection(LibrarySection.LISTS); openedList = source.id; viewModel.selectSource(source.id) },
+                    onOpenList = ::openList,
                     onPlayDownload = onPlayDownload,
                     onFindTitles = onNavigateToSearch,
                     onChooseSections = { editTabs = true },
@@ -514,6 +539,18 @@ fun WatchlistScreen(
                     onRetry = { viewModel.refresh(); if (usesServer) viewModel.refreshLibrary() },
                     edge = edge,
                     modifier = Modifier.weight(1f).then(sectionMotion)
+                )
+            } else if (downloadsMode && !touch) {
+                com.arflix.tv.ui.screens.downloads.TvDownloadsContent(
+                    profileId = currentProfile?.id.orEmpty(),
+                    startAt = startDownload,
+                    logos = logos,
+                    ensureLogo = viewModel::ensureLogo,
+                    onBackdrop = { paneBackdrop = it },
+                    focusOutside = { tabsFocused || topFocused },
+                    onExitUp = { runCatching { firstTab.requestFocus() } },
+                    onPlay = onPlayDownload,
+                    modifier = Modifier.weight(1f).testTag("library-downloads")
                 )
             } else if (downloadsMode) {
                 com.arflix.tv.ui.screens.downloads.DownloadsContent(
@@ -532,15 +569,21 @@ fun WatchlistScreen(
                     modifier = Modifier.weight(1f).then(sectionMotion), onExitUp = { calendarTab.requestFocus() },
                     viewModel = calendarViewModel ?: hiltViewModel())
             } else {
-            if (touch && !search && !(collections && scopeSources.isEmpty() && query.isEmpty()) && !(serverMode && scopeSources.isEmpty())) Row(
-                Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            if (!(touch && search) && !(collections && scopeSources.isEmpty() && query.isEmpty()) && !(serverMode && scopeSources.isEmpty())) Row(
+                Modifier.fillMaxWidth().padding(bottom = if (touch) 4.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (touch) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (openedList != null) LibraryIconButton(Icons.AutoMirrored.Filled.ArrowBack, tr("My lists"),
+                if (openedList != null && !touch) TvLibraryButton(tr("My lists"), icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    onClick = {
+                        openedList = null
+                        scrollScope.launch { withFrameNanos { }; runCatching { firstTab.requestFocus() } }
+                    })
+                else if (openedList != null) LibraryIconButton(Icons.AutoMirrored.Filled.ArrowBack, tr("My lists"),
                     modifier = Modifier.offset(x = (-12).dp), onClick = { openedList = null })
                 if (collections) Box(Modifier.weight(1f)) {
-                    OledControl("+ " + tr("New list"), compact = true, onClick = { onNavigateToSettings("catalogs") })
+                    if (touch) OledControl("+ " + tr("New list"), compact = true, onClick = { onNavigateToSettings("catalogs") })
+                    else TvLibraryButton("+ " + tr("New list"), onClick = { onNavigateToSettings("catalogs") })
                 } else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     LibraryPicker(
                         options = scopeSources.map { LibraryPickerOption(it.id, it.pickerLabel(), it.libraryIcon()) },
@@ -560,6 +603,12 @@ fun WatchlistScreen(
                         fontSize = 15.sp,
                         optionTag = "library-iptv-category",
                     )
+                    if (!touch) {
+                        val total = servers.totalCount.takeIf { serverMode && mediaFilter == null }
+                        val count = total ?: items.size
+                        Text("$count${if (total == null && hasMore) "+" else ""} ${tr(if (count == 1 && !hasMore) "title" else "titles")}",
+                            color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
+                    }
                 }
                 if (query.isNotEmpty()) OledControl(
                     label = "\"$query\"",
@@ -570,23 +619,16 @@ fun WatchlistScreen(
                     trailingIconDescription = tr("Clear search"),
                     onClick = { query = "" }
                 )
-                LibraryIconButton(Icons.Outlined.Tune, stringResource(R.string.library_sort_filter),
+                val filtered = mediaFilter != null || sort != HomeServerLibrarySort.RECENTLY_ADDED
+                if (!touch) {
+                    TvLibraryButton(tr("Search"), icon = Icons.Outlined.Search, modifier = Modifier.testTag("library-search"),
+                        onClick = { filters = false; search = true })
+                    TvLibraryButton(stringResource(R.string.library_sort_filter), icon = Icons.Outlined.Tune, active = filtered,
+                        modifier = Modifier.focusRequester(filterButton).testTag("library-filters"), onClick = { filters = true })
+                } else LibraryIconButton(Icons.Outlined.Tune, stringResource(R.string.library_sort_filter),
                     modifier = Modifier.focusRequester(filterButton).testTag("library-filters"),
-                    active = mediaFilter != null || sort != HomeServerLibrarySort.RECENTLY_ADDED,
+                    active = filtered,
                     onClick = { filters = true })
-            }
-            if (!touch && openedList != null) Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OledControl("‹ ${tr("My lists")}", onClick = { openedList = null })
-                Text(tr(state.selectedSource.title), color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
-            }
-            if (!touch && !collections && openedList == null && (scopeSources.size > 1 || (serverMode && scopeSources.isNotEmpty()))) {
-                LibrarySourceChips(scopeSources, selectedId, ::selectSource,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    onConnect = if (serverMode) ({ onNavigateToSettings("home_server") }) else null)
-            }
-            if (!touch && serverMode && iptv.active && iptv.categories.isNotEmpty()) {
-                IptvCategoryChips(iptv.categories, iptv.selectedCategoryId, viewModel::selectIptvCategory,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
             }
             Row(Modifier.weight(1f).then(sectionMotion), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -596,37 +638,22 @@ fun WatchlistScreen(
                     val spotlightItem = previewItem
                     val compactSpotlight = compact || maxHeight < 440.dp
                     // Landscape phones are too short for the spotlight; the grid gets the room.
-                    val showSpotlight = !collections && items.isNotEmpty() && !landscapeTouch
+                    val showSpotlight = touch && !collections && items.isNotEmpty() && !landscapeTouch
                     val backdropHeight = collectionSpotlightHeight(touch, compactSpotlight) + 150.dp
                     val backdropHeightPx = with(LocalDensity.current) { backdropHeight.toPx() }
                     // On phones the spotlight scrolls with the grid, so its artwork fades out with it
                     // instead of staying pinned behind the cards.
                     val backdropAlpha by remember(grid, touch, backdropHeightPx) { derivedStateOf {
-                        if (!touch) 1f
-                        else if (grid.firstVisibleItemIndex > 0) 0f
+                        if (grid.firstVisibleItemIndex > 0) 0f
                         else (1f - grid.firstVisibleItemScrollOffset / (backdropHeightPx * 0.75f)).coerceIn(0f, 1f)
                     } }
-                    if (showSpotlight && touch) Box(Modifier.graphicsLayer {
+                    if (showSpotlight) Box(Modifier.graphicsLayer {
                         alpha = backdropAlpha
-                        translationY = if (touch) -grid.firstVisibleItemScrollOffset * 0.35f * (if (grid.firstVisibleItemIndex == 0) 1f else 0f) else 0f
+                        translationY = -grid.firstVisibleItemScrollOffset * 0.35f * (if (grid.firstVisibleItemIndex == 0) 1f else 0f)
                     }) {
                         CollectionBackdrop(previewCatalog, spotlightItem, touch, backdropHeight, background = Color.Black)
                     }
                     Column(Modifier.fillMaxSize()) {
-                    if (showSpotlight && !touch) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .then(if (touch && spotlightItem != null) Modifier.clickable {
-                                    onNavigateToDetails(spotlightItem.mediaType, spotlightItem.id)
-                                } else Modifier)
-                        ) {
-                            CollectionSpotlight(previewCatalog, spotlightItem, touch, compactSpotlight, {},
-                                providerLogoUrl = activePreview?.providerLogoUrl ?: spotlightItem?.primaryNetworkLogo,
-                                clearLogoUrl = previewItem?.let { logos[watchlistLogoKey(it)] },
-                                horizontalInset = 6.dp, showBackButton = false, topInset = 16.dp)
-                        }
-                    }
                     // Row anchoring keeps the previous row entirely outside this viewport.
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     val rowHeight by remember(grid) { derivedStateOf {
@@ -783,7 +810,7 @@ fun WatchlistScreen(
                             .testTag("library-grid"),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
                         contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding)) {
-                        if (touch && showSpotlight) item("mobile-spotlight", span = { GridItemSpan(maxLineSpan) }, contentType = "WatchlistScreen.mobile_spotlight") {
+                        if (showSpotlight) item("mobile-spotlight", span = { GridItemSpan(maxLineSpan) }, contentType = "WatchlistScreen.mobile_spotlight") {
                             CollectionSpotlight(previewCatalog, spotlightItem, true, compactSpotlight, {},
                                 providerLogoUrl = activePreview?.providerLogoUrl ?: spotlightItem?.primaryNetworkLogo,
                                 clearLogoUrl = previewItem?.let { logos[watchlistLogoKey(it)] },
@@ -796,7 +823,7 @@ fun WatchlistScreen(
                             MediaCard(item, width = width - 12.dp, isLandscape = !poster, logoImageUrl = logos[watchlistLogoKey(item)],
                                 focusedScale = 1.025f, titleMaxLines = 1, showTitle = true,
                                 modifier = Modifier.testTag("library-card-$index"),
-                                onFocused = { if (!search && !filters && !sourcesOpen) { focusedPreviewKey = libraryPreviewKey(item); lastFocusedIndex = index; viewModel.saveFocusState(0, index); revealCard(index, columns) } },
+                                onFocused = { if (!search && !filters && !sourcesOpen) { lastFocusedIndex = index; viewModel.saveFocusState(0, index); revealCard(index, columns) } },
                                 onClick = { returningFromDetails = !touch; onNavigateToDetails(item.mediaType, item.id) },
                                 onLongClick = if(state.selectedSourceId == WatchlistSourceItem.MyWatchlist.id && !serverMode) ({
                                     if (touch) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -826,7 +853,7 @@ fun WatchlistScreen(
         TextInputModal(search && !touch, tr("Search library"), initialValue = query,
             onConfirm = { query = it.trim(); search = false }, onCancel = { search = false })
     }
-    if(editTabs) OledDrawer(stringResource(if (touch) R.string.library_sections_title else R.string.library_tabs_edit), { editTabs = false; if(!touch) firstTab.requestFocus() }) {
+    if(editTabs) OledDrawer(stringResource(R.string.library_sections_title), { editTabs = false }) {
         Text(stringResource(R.string.library_tabs_hint), color = Color.LightGray, fontSize = 13.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         val editable = LibrarySection.entries.filter {
@@ -836,14 +863,7 @@ fun WatchlistScreen(
             val visible = entry in shown
             // The last section shown stays: the Library always has one.
             val toggle = { if (!visible || shown.size > 1) viewModel.setLibraryTabVisible(entry.id, !visible) }
-            if (touch) LibrarySectionSwitch(entry.title(), visible, Modifier.testTag("library-tab-toggle-${entry.id}"), toggle)
-            else OledControl(
-                entry.title(),
-                selected = visible,
-                trailingIcon = if (visible) Icons.Outlined.Check else null,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("library-tab-toggle-${entry.id}"),
-                onClick = toggle
-            )
+            LibrarySectionSwitch(entry.title(), visible, Modifier.testTag("library-tab-toggle-${entry.id}"), toggle)
             if (entry == LibrarySection.SERVERS && entry.id !in tabChoices) {
                 Text(stringResource(R.string.library_tabs_servers_auto), color = Color.Gray, fontSize = 12.sp,
                     modifier = Modifier.padding(start = if (touch) 0.dp else 12.dp, bottom = 6.dp))
@@ -985,14 +1005,23 @@ private fun LibraryTouchTab(label: String, selected: Boolean, modifier: Modifier
 
 @Composable
 private fun LibrarySectionSwitch(label: String, checked: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    val touch = LocalDeviceType.current.isTouchDevice()
+    var focused by remember { mutableStateOf(false) }
+    val accent = resolveAccentColor(Color.White)
+    val highlighted = focused && !touch
+    val ink = if (highlighted && accent.luminance() > .4f) Color.Black else Color.White
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = { onToggle() }),
+        modifier.fillMaxWidth().heightIn(min = if (touch) 56.dp else 48.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (highlighted) accent else Color.Transparent)
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = { onToggle() })
+            .padding(horizontal = if (touch) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
-            checkedTrackColor = Color.White, checkedThumbColor = Color.Black,
+            checkedTrackColor = ink, checkedThumbColor = if (ink == Color.Black) Color.White else Color.Black,
             uncheckedTrackColor = BackgroundElevated, uncheckedThumbColor = Color.LightGray, uncheckedBorderColor = Color.Gray))
     }
 }
@@ -1080,66 +1109,6 @@ private fun LibrarySearchField(query: String, onQuery: (String) -> Unit, onDone:
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
-        }
-    }
-}
-
-/** Sources of the open section as one scrolling chip row, in place of a side column or a dropdown. */
-@Composable
-private fun LibrarySourceChips(
-    sources: List<WatchlistSourceItem>,
-    selectedId: String,
-    select: (WatchlistSourceItem) -> Unit,
-    modifier: Modifier = Modifier,
-    onConnect: (() -> Unit)? = null
-) {
-    LazyRow(modifier.testTag("library-sources"), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        items(sources, key = { it.id }, contentType = { "LibrarySourceChip" }) { source ->
-            val provider = (source as? WatchlistSourceItem.TrackerList)?.subtitle
-            val iptvType = (source as? WatchlistSourceItem.IptvVod)?.library?.mediaType?.let {
-                stringResource(if (it == MediaType.MOVIE) R.string.movies else R.string.series)
-            }
-            OledControl(
-                label = when {
-                    iptvType != null -> "${source.title} · $iptvType"
-                    provider.isNullOrBlank() -> tr(source.title)
-                    else -> "$provider · ${tr(source.title)}"
-                },
-                selected = source.id == selectedId,
-                compact = true,
-                icon = (source as? WatchlistSourceItem.HomeServer)?.let {
-                    if (it.candidate.collectionType.contains("movie", true)) Icons.Outlined.Movie else Icons.Outlined.Tv
-                } ?: (source as? WatchlistSourceItem.IptvVod)?.let {
-                    if (it.library.mediaType == MediaType.MOVIE) Icons.Outlined.Movie else Icons.Outlined.Tv
-                },
-                modifier = Modifier.testTag("library-source-${source.id}"),
-                onClick = { select(source) }
-            )
-        }
-        if (onConnect != null) item("connect", contentType = "LibrarySourceConnect") {
-            OledControl("+ ${tr("Connect server")}", compact = true, onClick = onConnect)
-        }
-    }
-}
-
-/** An open IPTV library's own categories, "All" first (#1176). */
-@Composable
-private fun IptvCategoryChips(
-    categories: List<com.arflix.tv.data.repository.IptvRepository.VodLibraryCategory>,
-    selectedId: String?,
-    select: (String?) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    LazyRow(modifier.testTag("library-iptv-categories"), horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        item("all", contentType = "LibraryIptvCategory") {
-            OledControl(stringResource(R.string.search_filter_all), selected = selectedId == null, compact = true,
-                onClick = { select(null) })
-        }
-        items(categories, key = { "cat_${it.id}" }, contentType = { "LibraryIptvCategory" }) { category ->
-            OledControl(category.name, selected = category.id == selectedId, compact = true,
-                modifier = Modifier.widthIn(max = 260.dp), onClick = { select(category.id) })
         }
     }
 }
@@ -1403,7 +1372,13 @@ private fun OledDrawer(title: String, close: () -> Unit, content: @Composable Co
                                 .fillMaxHeight()
                                 .widthIn(max = 340.dp)
                                 .fillMaxWidth()
-                                .background(BackgroundDark)
+                                .background(Color.Black)
+                                .drawWithContent {
+                                    drawContent()
+                                    // Black on black: the hairline is what separates the drawer from the page.
+                                    drawLine(Color.White.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset.Zero,
+                                        androidx.compose.ui.geometry.Offset(0f, size.height), 1.dp.toPx())
+                                }
                                 .pointerInput(Unit) {
                                     detectTapGestures { }
                                 }

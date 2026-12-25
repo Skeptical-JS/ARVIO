@@ -80,11 +80,13 @@ import com.arflix.tv.ui.components.MobileEmptyState
 import com.arflix.tv.ui.components.MobilePillButton
 import com.arflix.tv.ui.screens.watchlist.LibraryPicker
 import com.arflix.tv.ui.screens.watchlist.LibraryPickerOption
+import com.arflix.tv.ui.screens.watchlist.TvLibraryDialog
 import com.arflix.tv.ui.skin.resolveAccentColor
 import com.arflix.tv.ui.theme.ErrorRed
 import com.arflix.tv.ui.theme.Pink
 import com.arflix.tv.ui.theme.TextPrimary
 import com.arflix.tv.ui.theme.TextSecondary
+import com.arflix.tv.util.LocalDeviceType
 import com.arflix.tv.util.tr
 import java.io.File
 
@@ -248,22 +250,29 @@ private fun StorageMeter(downloads: List<OfflineDownload>) {
             Text(stringResource(R.string.downloads_free, formatBytes(free)), color = TextSecondary, fontSize = 13.sp)
         }
         if (total > 0) {
-            val mine = (used.toFloat() / total).coerceIn(0f, 1f)
-            val other = ((total - free - used).toFloat() / total).coerceIn(0f, 1f - mine)
-            Row(
-                Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                // A few hundred MB on a large phone would otherwise be thinner than a pixel.
-                if (used > 0) Box(Modifier.weight(mine.coerceAtLeast(0.01f)).fillMaxHeight().background(accent))
-                if (other > 0f) Box(Modifier.weight(other).fillMaxHeight().background(OtherAppsGrey))
-                (1f - mine - other).let { if (it > 0f) Spacer(Modifier.weight(it)) }
-            }
+            StorageBar(used, free, total, Modifier.fillMaxWidth().height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 StorageLegend(accent, stringResource(R.string.downloads_title))
                 StorageLegend(OtherAppsGrey, stringResource(R.string.downloads_storage_other))
             }
         }
+    }
+}
+
+/** Downloads, other apps and free space of the device as one bar. */
+@Composable
+internal fun StorageBar(used: Long, free: Long, total: Long, modifier: Modifier = Modifier) {
+    if (total <= 0) return
+    val mine = (used.toFloat() / total).coerceIn(0f, 1f)
+    val other = ((total - free - used).toFloat() / total).coerceIn(0f, 1f - mine)
+    Row(
+        modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        // A few hundred MB on a large device would otherwise be thinner than a pixel.
+        if (used > 0) Box(Modifier.weight(mine.coerceAtLeast(0.01f)).fillMaxHeight().background(resolveAccentColor(Color.White)))
+        if (other > 0f) Box(Modifier.weight(other).fillMaxHeight().background(OtherAppsGrey))
+        (1f - mine - other).let { if (it > 0f) Spacer(Modifier.weight(it)) }
     }
 }
 
@@ -479,21 +488,23 @@ private fun TextAction(label: String, modifier: Modifier = Modifier, onClick: ()
 }
 
 @Composable
-private fun progressLine(download: OfflineDownload): String {
-    val status = stringResource(
-        when (download.status) {
-            OfflineDownload.STATUS_QUEUED -> R.string.download_status_queued
-            OfflineDownload.STATUS_DOWNLOADING -> R.string.download_status_downloading
-            OfflineDownload.STATUS_PAUSED -> R.string.download_status_paused
-            else -> R.string.download_status_failed
-        }
-    )
+internal fun statusLabel(download: OfflineDownload): String = stringResource(
+    when (download.status) {
+        OfflineDownload.STATUS_QUEUED -> R.string.download_status_queued
+        OfflineDownload.STATUS_DOWNLOADING -> R.string.download_status_downloading
+        OfflineDownload.STATUS_PAUSED -> R.string.download_status_paused
+        else -> R.string.download_status_failed
+    }
+)
+
+@Composable
+internal fun progressLine(download: OfflineDownload): String {
     val size = when {
         download.totalBytes > 0 -> stringResource(R.string.download_progress, formatBytes(download.downloadedBytes), formatBytes(download.totalBytes))
         download.downloadedBytes > 0 -> formatBytes(download.downloadedBytes)
         else -> null
     }
-    return listOfNotNull(status, size, download.error).joinToString(" · ")
+    return listOfNotNull(statusLabel(download), size, download.error).joinToString(" · ")
 }
 
 private val OtherAppsGrey = Color(0xFF6B6C70)
@@ -514,24 +525,29 @@ fun DownloadConfirmDialog(
     val free = remember { OfflineDownloadStore.directory(context).usableSpace }
     val size = stream.sizeBytes ?: stream.behaviorHints?.videoSize
     val metered = remember { isMetered(context) }
+    val details: @Composable () -> Unit = {
+        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(stream.source, color = Color.LightGray, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (size != null && size > 0) stringResource(R.string.download_confirm_size, formatBytes(size), formatBytes(free))
+            else stringResource(R.string.download_confirm_size_unknown, formatBytes(free)),
+            color = Color.LightGray,
+        )
+        if (metered) Text(stringResource(R.string.download_confirm_metered), color = Pink)
+        if (alreadyDownloaded) Text(stringResource(R.string.download_confirm_replace), color = Color.LightGray)
+    }
+    if (!LocalDeviceType.current.isTouchDevice()) {
+        TvLibraryDialog(stringResource(R.string.download_confirm_title), stringResource(R.string.download_confirm_start),
+            onConfirm, onDismiss, focusConfirm = true) { details() }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF171717),
         titleContentColor = Color.White,
         textContentColor = Color.LightGray,
         title = { Text(stringResource(R.string.download_confirm_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(stream.source, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (size != null && size > 0) stringResource(R.string.download_confirm_size, formatBytes(size), formatBytes(free))
-                    else stringResource(R.string.download_confirm_size_unknown, formatBytes(free))
-                )
-                if (metered) Text(stringResource(R.string.download_confirm_metered), color = Pink)
-                if (alreadyDownloaded) Text(stringResource(R.string.download_confirm_replace))
-            }
-        },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { details() } },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.download_confirm_start), color = Pink) }
         },

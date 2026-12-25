@@ -296,7 +296,7 @@ class OfflineDownloadService : Service() {
             "User-Agent" to OkHttpProvider.userAgent,
         )
 
-        /** Downloads exist only in builds that turn them on (the GitHub APK), on phones and tablets. */
+        /** Downloads exist only in builds that turn them on (the GitHub APK). */
         val isAvailable: Boolean get() = BuildConfig.OFFLINE_DOWNLOADS_ENABLED
 
         internal fun backoffMs(failures: Int): Long = (2_000L shl failures.coerceIn(0, 4)).coerceAtMost(30_000L)

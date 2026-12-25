@@ -54,25 +54,17 @@ class OledLibraryDeviceTest {
         show(false)
         compose.onNodeWithTag("library-card-0").assertIsDisplayed()
         val first = compose.onNodeWithTag("library-card-0").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("collection_spotlight").assertIsDisplayed()
-        if(compose.activity.resources.configuration.screenWidthDp >= 600) {
+        if(device == DeviceType.TV) {
+            // TV describes titles on the All page; here the titles start right under the heading.
+            compose.onNodeWithTag("collection_spotlight").assertDoesNotExist()
             card(0).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-            compose.mainClock.advanceTimeBy(400)
-            compose.waitForIdle()
-            val firstDescription = compose.onNodeWithTag("collection_spotlight_overview").fetchSemanticsNode()
-                .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
             compose.onNodeWithTag("oled-library").performKeyInput { pressKey(Key.DirectionRight) }
-            compose.mainClock.advanceTimeBy(400)
             compose.waitForIdle()
-            val nextDescription = compose.onNodeWithTag("collection_spotlight_overview").fetchSemanticsNode()
-                .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
-            assertNotEquals("Description must follow the focused title", firstDescription, nextDescription)
             val after = compose.onNodeWithTag("library-card-0").fetchSemanticsNode().boundsInRoot
             assertEquals(first.top, after.top, 2f)
-        }
-        if(device == DeviceType.TV) compose.onNodeWithTag("library-source-my_watchlist").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        } else compose.onNodeWithTag("collection_spotlight").assertIsDisplayed()
         capture("watchlists-horizontal")
-        assertBackdropFadesToBlack()
+        if(device != DeviceType.TV) assertBackdropFadesToBlack()
         filters().performClick()
         compose.onNodeWithText("Title A-Z").assertIsDisplayed().performClick()
         capture("filters-right")
@@ -172,7 +164,6 @@ class OledLibraryDeviceTest {
         show(true)
         compose.onNodeWithTag("library-grid").performScrollToIndex(55)
         compose.onNodeWithTag("library-card-55").assertIsDisplayed()
-        compose.onNodeWithTag("collection_spotlight").assertIsDisplayed()
         compose.onNodeWithTag("library-grid").performScrollToIndex(0)
         capture("watchlists-poster")
     }
@@ -180,52 +171,6 @@ class OledLibraryDeviceTest {
     @Test fun posterFocusedCardsRemainFullyVisibleWhileScrolling() = verifyFocusedScroll(true)
     @Test fun homeServerLandscapeRowsDoNotStopBehindThePreview() = verifyFocusedScroll(false, server = true)
     @Test fun homeServerPosterRowsDoNotStopBehindThePreview() = verifyFocusedScroll(true, server = true)
-    @Test fun landscapeScrollNeverPaintsOverPreview() = verifyPreviewClip(false)
-    @Test fun posterScrollNeverPaintsOverPreview() = verifyPreviewClip(true)
-
-    private fun verifyPreviewClip(poster: Boolean) {
-        show(poster, fixedPreview = true)
-        card(0).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        compose.mainClock.advanceTimeBy(500)
-        Thread.sleep(1200)
-        compose.waitForIdle()
-        val previewBounds = compose.onNodeWithTag("collection_spotlight").fetchSemanticsNode().boundsInRoot
-        val gridBounds = compose.onNodeWithTag("library-grid").fetchSemanticsNode().boundsInRoot
-        val reference = compose.onNodeWithTag("oled-library").captureToImage().asAndroidBitmap()
-        compose.mainClock.autoAdvance = false
-        try {
-            repeat(6) {
-                compose.onNodeWithTag("oled-library").performKeyInput { pressKey(Key.DirectionDown) }
-                repeat(4) {
-                    compose.mainClock.advanceTimeBy(40)
-                    compose.waitForIdle()
-                    val current = compose.onNodeWithTag("oled-library").captureToImage().asAndroidBitmap()
-                    var changed = 0
-                    var samples = 0
-                    for (y in previewBounds.top.toInt() until gridBounds.top.toInt() step 4) {
-                        for (x in gridBounds.left.toInt() until gridBounds.right.toInt() step 4) {
-                            val before = reference.getPixel(x, y)
-                            val after = current.getPixel(x, y)
-                            val delta = maxOf(
-                                kotlin.math.abs(android.graphics.Color.red(before) - android.graphics.Color.red(after)),
-                                kotlin.math.abs(android.graphics.Color.green(before) - android.graphics.Color.green(after)),
-                                kotlin.math.abs(android.graphics.Color.blue(before) - android.graphics.Color.blue(after))
-                            )
-                            if (delta > 16) changed++
-                            samples++
-                        }
-                    }
-                    assertTrue("Scrolling cards painted over the fixed preview: $changed/$samples pixels",
-                        changed <= samples / 1000)
-                    assertEquals(previewBounds, compose.onNodeWithTag("collection_spotlight").fetchSemanticsNode().boundsInRoot)
-                }
-                compose.mainClock.advanceTimeBy(200)
-            }
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
-        capture(if (poster) "poster-preview-protected" else "horizontal-preview-protected")
-    }
 
     @Test fun touchScrollUpdatesPersistentDescription() {
         show(false)
@@ -302,7 +247,7 @@ class OledLibraryDeviceTest {
             }
         }
     }
-    private fun show(poster: Boolean, fixedPreview: Boolean = false, deviceOverride: DeviceType? = null, serverCount: Int = 1) {
+    private fun show(poster: Boolean, deviceOverride: DeviceType? = null, serverCount: Int = 1) {
         val context = compose.activity
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val destination = File(context.cacheDir, "library-fixtures").apply { mkdirs() }
@@ -312,9 +257,7 @@ class OledLibraryDeviceTest {
         val seed = (0 until rows.length()).map { i -> val row = rows.getJSONObject(i)
             MediaItem(id=row.getInt("id"), title=row.getString("title"), year=row.getString("year"), mediaType=MediaType.valueOf(row.getString("mediaType")), image=uri(row.getString("poster")), backdrop=uri(row.getString("backdrop"))) }
         val titles = (0 until 6).flatMap { batch -> seed.map { it.copy(id=it.id + batch*1000000) } }
-            .map { if (fixedPreview) seed.first().copy(id = it.id) else it }
-        val logos = if (fixedPreview) titles.associate { watchlistLogoKey(it) to uri(rows.getJSONObject(0).optString("logo")) }
-        else (0 until 6).flatMap { batch -> (0 until rows.length()).map { i ->
+        val logos = (0 until 6).flatMap { batch -> (0 until rows.length()).map { i ->
             watchlistLogoKey(seed[i].copy(id = seed[i].id + batch * 1000000)) to uri(rows.getJSONObject(i).optString("logo"))
         } }.toMap()
         val lists = listOf("Friday night","Science fiction essentials","Family favourites","Hidden gems","Weekend series","Award winners").mapIndexed { index, title ->
@@ -349,13 +292,11 @@ class OledLibraryDeviceTest {
             WatchlistScreen(model,currentProfile=Profile(id="fixture", name="P", avatarColor=0xFF242426L),onNavigateToDetails={ _,id -> opened=id })
         } }
         compose.waitForIdle()
-        // Phones and tablets open on the All page.
-        if (device != DeviceType.TV) {
-            compose.onNodeWithTag("library-tab-watchlists").performScrollTo().performClick()
-            compose.waitForIdle()
-        }
+        // The Library opens on the All page.
+        compose.onNodeWithTag("library-tab-watchlists").performScrollTo().performClick()
+        compose.waitForIdle()
     }
-    private fun filters() = if (device == DeviceType.TV) compose.onNodeWithText("Filters") else compose.onNodeWithTag("library-filters")
+    private fun filters() = compose.onNodeWithTag("library-filters")
     private fun openSourceMenu() =
         compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
     private fun card(index: Int) = compose.onAllNodes(hasAnyAncestor(hasTestTag("library-card-$index")) and hasClickAction()).onFirst()

@@ -44,7 +44,7 @@ class WatchlistHomeLibraryDeviceTest {
 
     @Test fun tvSavedSourcesRemainNavigableWhileServerIsStalled() {
         show(DeviceType.TV)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performClick()
         choose("Jellyfin A")
         compose.runOnIdle { assertEquals(HomeServerKind.JELLYFIN, model.libraryState.value.selectedProvider); assertTrue(model.libraryState.value.isLoading) }
         choose("Emby B")
@@ -76,13 +76,8 @@ class WatchlistHomeLibraryDeviceTest {
     private fun choose(server: String) {
         val candidate = model.libraryState.value.libraries.first { it.serverName == server }
         val tag = "library-source-server_${candidate.sourceRef}"
-        if(compose.onAllNodesWithTag("library-source-picker").fetchSemanticsNodes().isNotEmpty()) {
-            compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
-            compose.onNodeWithTag(tag).performScrollTo().performClick()
-        } else {
-            compose.onNodeWithTag("library-sources").performScrollToNode(hasTestTag(tag))
-            compose.onNodeWithTag(tag).performClick()
-        }
+        compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
         compose.waitForIdle()
     }
 

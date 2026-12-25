@@ -304,7 +304,7 @@ fun StreamSelector(
     mediaTitle: String = title,
     onFocusedStream: (StreamSource) -> Unit = {},
     onSelect: (StreamSource) -> Unit = {},
-    // Offline downloads (phones and tablets): a download button on each source that can be saved.
+    // Offline downloads: a button on each source on phones and tablets, holding OK on a source on TV.
     onDownload: ((StreamSource) -> Unit)? = null,
     // Remote control (phones and tablets with a self-hosted server): "Play on" a browser.
     onPlayOn: ((StreamSource) -> Unit)? = null,
@@ -314,6 +314,8 @@ fun StreamSelector(
     val showAddonStreamDetails = if (isMobile) false else rememberAddonStreamDetails()
     val isRtlLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val haptic = LocalHapticFeedback.current
+    // TV: the source OK went down on. With downloads, letting go plays it and holding downloads it.
+    var pressedStream by remember(isVisible) { mutableStateOf<StreamSource?>(null) }
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -684,6 +686,10 @@ fun StreamSelector(
                     .onPreviewKeyEvent { event ->
                     val isSelect = event.key == Key.Enter || event.key == Key.DirectionCenter
                     if (isSelect && (event.type == KeyEventType.KeyUp || event.nativeKeyEvent.repeatCount > 0)) {
+                        pressedStream?.let { stream ->
+                            pressedStream = null
+                            if (event.type == KeyEventType.KeyUp) onSelect(stream) else onDownload?.invoke(stream)
+                        }
                         return@onPreviewKeyEvent true
                     }
                     if (event.type == KeyEventType.KeyDown) {
@@ -756,7 +762,7 @@ fun StreamSelector(
                                     resetStreamFocus()
                                 } else {
                                     flatStreams.getOrNull(navigationIndex)?.let { stream ->
-                                        onSelect(stream)
+                                        if (onDownload != null && com.arflix.tv.download.isDownloadableSource(stream)) pressedStream = stream else onSelect(stream)
                                     }
                                 }
                                 true
@@ -800,6 +806,8 @@ fun StreamSelector(
                     elapsedSeconds = elapsedSeconds,
                     pluginScrapersLoading = pluginScrapersLoading,
                     loadingPluginNames = loadingPluginNames,
+                    canDownload = onDownload != null && focusZone == "streams" &&
+                        flatStreams.getOrNull(focusedIndex)?.let { com.arflix.tv.download.isDownloadableSource(it) } == true,
                     onFilterSelected = { index ->
                         selectedFilterIndex = index
                         focusedFilterIndex = index
@@ -1048,6 +1056,7 @@ private fun OledSourceSelectorTv(
     elapsedSeconds: Int = 0,
     pluginScrapersLoading: Boolean,
     loadingPluginNames: Set<String>,
+    canDownload: Boolean = false,
     onFilterSelected: (Int) -> Unit,
     onAddonSelected: (Int) -> Unit,
     onSelect: (StreamSource) -> Unit
@@ -1106,6 +1115,14 @@ private fun OledSourceSelectorTv(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (canDownload) {
+                            Text(
+                                text = "  ·  " + stringResource(R.string.download_hold_hint),
+                                style = ArflixTypography.caption.copy(fontSize = 13.sp),
+                                color = OledMutedText,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

@@ -33,6 +33,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,6 +69,7 @@ import com.arflix.tv.ui.screens.downloads.isPlayable
 import com.arflix.tv.ui.theme.BackgroundCard
 import com.arflix.tv.ui.theme.TextPrimary
 import com.arflix.tv.ui.theme.TextSecondary
+import com.arflix.tv.util.LocalDeviceType
 import com.arflix.tv.util.tr
 
 private val ShelfCardWidth = 112.dp
@@ -308,8 +311,10 @@ internal fun LibraryPicker(
     var open by remember { mutableStateOf(false) }
     val selected = options.firstOrNull { it.id == selectedId } ?: options.firstOrNull() ?: return
     val hasMenu = options.size > 1 || footer != null
+    val touch = LocalDeviceType.current.isTouchDevice()
     Box(modifier) {
-        Row(
+        if (!touch && hasMenu) TvLibraryButton(selected.label, trailingIcon = Icons.Default.KeyboardArrowDown, large = fontSize >= 20.sp) { open = true }
+        else Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = hasMenu) { open = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -325,7 +330,8 @@ internal fun LibraryPicker(
             containerColor = Color.Black,
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         ) {
-            options.forEach { option ->
+            if (!touch) TvPickerOptions(options, selected, optionTag, footer, { open = false; onSelect(it) }, { open = false; onFooter() })
+            else options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label, color = TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = option.icon?.let { { Icon(it, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp)) } },
@@ -336,11 +342,32 @@ internal fun LibraryPicker(
                     onClick = { open = false; onSelect(option.id) },
                 )
             }
-            footer?.let {
+            if (touch) footer?.let {
                 DropdownMenuItem(text = { Text(it, color = TextPrimary, fontSize = 15.sp) }, onClick = { open = false; onFooter() })
             }
         }
     }
+}
+
+/** The menu's rows on TV, with the page's own focus colours; it opens on the current choice. */
+@Composable
+private fun ColumnScope.TvPickerOptions(
+    options: List<LibraryPickerOption>,
+    selected: LibraryPickerOption,
+    optionTag: String,
+    footer: String?,
+    onSelect: (String) -> Unit,
+    onFooter: () -> Unit,
+) {
+    val current = remember { FocusRequester() }
+    options.forEach { option ->
+        OledControl(option.label, icon = option.icon, trailingIcon = if (option.id == selected.id) Icons.Outlined.Check else null,
+            modifier = Modifier.padding(horizontal = 8.dp).widthIn(min = 210.dp).fillMaxWidth().testTag("$optionTag-${option.id}")
+                .then(if (option.id == selected.id) Modifier.focusRequester(current) else Modifier),
+            onClick = { onSelect(option.id) })
+    }
+    footer?.let { OledControl(it, modifier = Modifier.padding(horizontal = 8.dp).fillMaxWidth(), onClick = onFooter) }
+    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { current.requestFocus() } }
 }
 
 @Composable
