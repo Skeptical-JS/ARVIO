@@ -41,6 +41,12 @@ class WatchlistHomeLibraryTest {
         collections = listOf(HomeServerCollection("movies", "Movies", "movies"))
     )
 
+    private companion object {
+        /** One for the whole class: the settings store is a process-wide singleton. */
+        val settingsFolder: java.io.File =
+            java.nio.file.Files.createTempDirectory("library-test").toFile().apply { deleteOnExit() }
+    }
+
     @Before fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         every { homes.connections } returns servers
@@ -78,7 +84,12 @@ class WatchlistHomeLibraryTest {
         coEvery { simkl.isConnected() } returns false
         val remote = mockk<RemoteSyncManager>(relaxed = true)
         coEvery { remote.isRemoteConnected(any()) } returns false
-        model = WatchlistViewModel(mockk<Context>(relaxed = true), watchlist, cloud, trakt,
+        // The Library tabs read the settings store as soon as the model exists: without a real
+        // folder that read fails in the background and surfaces in some unrelated later test.
+        val context = mockk<Context>(relaxed = true)
+        every { context.applicationContext } returns context
+        every { context.filesDir } returns settingsFolder
+        model = WatchlistViewModel(context, watchlist, cloud, trakt,
             remote, media, homes, catalogs, history, mockk(relaxed = true), simkl, mockk(relaxed = true), profiles,
             lists, mockk(relaxed = true), mockk(relaxed = true))
         store.put("library", model)
