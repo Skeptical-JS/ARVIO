@@ -17,17 +17,21 @@ function mergeModule() {
   });
 }
 
+// One module for the store and the route, reading this server's environment.
+function siteAuth(globals) { return load('lib/server/siteAuth.ts', {}, globals); }
+
 function server(t, extraEnv = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arvio-account-sync-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const env = { NEXT_PUBLIC_SELF_HOSTED: 'true', ARVIO_TRUSTED_NETWORK_SYNC: 'true', ACCOUNT_SYNC_DIR: directory, ...extraEnv };
   const globals = { process: { env } };
-  const store = load('lib/server/accountSync/store.ts', { './merge': mergeModule(), './vendor/syncMerge': syncMerge }, globals);
+  const auth = siteAuth(globals);
+  const store = load('lib/server/accountSync/store.ts', { '../siteAuth': auth, './merge': mergeModule(), './vendor/syncMerge': syncMerge }, globals);
   class NextResponse extends Response {
     static json(data, init) { return Response.json(data, init); }
   }
   const route = load('app/api/account/[action]/route.ts', {
-    'next/server': { NextResponse }, '@/lib/server/accountSync/store': store,
+    'next/server': { NextResponse }, '@/lib/server/accountSync/store': store, '@/lib/server/siteAuth': auth,
     '@/lib/server/accountSync/vendor/syncMerge': syncMerge
   }, globals);
   const call = async (action, { method = 'POST', token, body } = {}) => {

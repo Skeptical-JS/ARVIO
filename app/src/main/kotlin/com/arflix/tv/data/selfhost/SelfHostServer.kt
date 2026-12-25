@@ -52,4 +52,28 @@ object SelfHostServer {
         if (uri.rawQuery != null || uri.rawFragment != null) return null
         return withScheme.trimEnd('/')
     }
+
+    /**
+     * Whether a password may be sent to [baseUrl], a value [normalize] returned: over https, or
+     * over http inside a private network. A tailnet (ts.net names, 100.64.0.0/10) is encrypted by
+     * Tailscale itself.
+     */
+    fun canSendPasswordTo(baseUrl: String): Boolean {
+        val uri = runCatching { java.net.URI(baseUrl) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase() == "https") return true
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+        if (host.startsWith("[")) {
+            val address = host.trim('[', ']')
+            return address == "::1" || Regex("^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):.*").matches(address)
+        }
+        val octets = host.split('.').map { it.toIntOrNull() }
+        if (octets.size == 4 && octets.all { it != null && it in 0..255 }) {
+            val (a, b) = octets.map { it!! }
+            return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+                (a == 169 && b == 254) || (a == 100 && b in 64..127)
+        }
+        return '.' !in host || PRIVATE_SUFFIXES.any(host::endsWith)
+    }
+
+    private val PRIVATE_SUFFIXES = listOf(".ts.net", ".local", ".lan", ".internal", ".home.arpa")
 }

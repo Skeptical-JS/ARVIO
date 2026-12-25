@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { accountStore, trustedSyncEnabled } from "@/lib/server/accountSync/store";
+import { checkPassword, isFunnelRequest, passwordHash, readLimitedText, readSiteCookie, verifySiteCookie } from "@/lib/server/siteAuth";
 import { normalizeProgressOperation } from "@/lib/server/accountSync/vendor/syncMerge";
 
 // The ARVIO Cloud account API (auth-login, account-sync-*), served by a
@@ -9,6 +10,7 @@ export const runtime = "nodejs";
 
 const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
 const MAX_PROGRESS_BYTES = 16 * 1024;
+const MAX_LOGIN_BYTES = 8 * 1024;
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 const reply = (status: number, body: unknown) => NextResponse.json(body, { status, headers });
@@ -19,8 +21,8 @@ function bearer(request: NextRequest) {
 }
 
 async function readBody(request: NextRequest, limit: number): Promise<Record<string, unknown> | "too_large" | null> {
-  const text = await request.text();
-  if (text.length > limit) return "too_large";
+  const text = await readLimitedText(request, limit);
+  if (text === null) return "too_large";
   if (!text.trim()) return {};
   try {
     const body = JSON.parse(text) as unknown;
@@ -30,12 +32,35 @@ async function readBody(request: NextRequest, limit: number): Promise<Record<str
   }
 }
 
+/** A session for the password (the Android app sends it) or for a browser that is past the login page. */
+async function login(request: NextRequest) {
+  const hash = passwordHash();
+  if (!hash) {
+    // No password: the private network is the access control, so never answer the internet.
+    if (isFunnelRequest(request.headers)) return reply(403, { error: "password_not_configured" });
+    return reply(200, await accountStore().issueSession());
+  }
+  const body = await readBody(request, MAX_LOGIN_BYTES);
+  if (body === "too_large") return reply(413, { error: "payload_too_large" });
+  const password = body?.password;
+  if (typeof password !== "string" || !password) {
+    return verifySiteCookie(readSiteCookie(request.headers), hash)
+      ? reply(200, await accountStore().issueSession())
+      : reply(401, { error: "password_required" });
+  }
+  const result = await checkPassword(request.headers, password, hash);
+  if (result.ok) return reply(200, await accountStore().issueSession());
+  return result.retryAfter
+    ? NextResponse.json({ error: "too_many_attempts" }, { status: 429, headers: { ...headers, "retry-after": String(result.retryAfter) } })
+    : reply(401, { error: "invalid_password" });
+}
+
 async function handle(request: NextRequest, action: string) {
   if (!trustedSyncEnabled()) return reply(404, { error: "not_found" });
   const store = accountStore();
   const method = request.method;
 
-  if (action === "auth-login" && method === "POST") return reply(200, await store.issueSession());
+  if (action === "auth-login" && method === "POST") return login(request);
   if (action === "auth-refresh" && method === "POST") {
     const body = await readBody(request, 16_384);
     const token = body && typeof body === "object" && typeof body.refresh_token === "string" ? body.refresh_token : "";

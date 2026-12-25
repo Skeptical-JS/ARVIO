@@ -107,10 +107,50 @@ Changes from one device appear on the others the next time they open ARVIO or
 return to it (Settings > Account > Sync now pulls them straight away).
 
 - **The first browser to connect brings its data.** If the shared account is still empty and that browser has its own profiles, they (with that browser's settings and addons) become the account's. Every later browser takes the account's data instead and its own local profiles are replaced, exactly as when signing in to ARVIO Cloud. Open the server first on the device with the setup you want to keep.
-- **The network is the access control.** There is no password: anyone who can load the page gets the account, including tracker tokens, debrid keys and playlist logins. Only enable this on a private network such as a tailnet, a WireGuard VPN or your home LAN, or behind a reverse proxy that requires sign-in. Never publish it to the internet.
+- **Without a password, the network is the access control.** Anyone who can load the page gets the account, including tracker tokens, debrid keys and playlist logins. Only use it this way on a private network such as a tailnet, a WireGuard VPN or your home LAN. To reach it from anywhere, set a password first (below).
 - **Where the data lives.** Source installs keep it in `.data/account-sync` (override with `ACCOUNT_SYNC_DIR`); Compose mounts the `account-sync` volume there. The server also keeps a copy of the account per day for the last 7 days in `backups/`. Back the directory up; deleting `identity.json` signs every device out of the account, and they rejoin it on their next visit.
 - **Per-device connections.** As on ARVIO Cloud, WeTrakr and Simkl V2 PIN sessions and Telegram sign-ins stay per browser.
 - Turning the setting off again returns each browser to its own local copy of the data it last had.
+
+### Password Login, and Reaching the Server over the Internet
+
+Set a password and every browser and Android device has to sign in before it
+gets anything from this server: pages, the metadata and proxy routes, account
+sync and remote control.
+
+```sh
+npm run password:selfhost
+```
+
+The command needs only Node.js, not `npm ci`. It asks for a password (press
+Enter to have a strong one made for you) and saves a hash of it as
+`ARVIO_PASSWORD_HASH` in `.env.local`. Then rebuild/restart the server.
+
+Before you turn it on, open ARVIO on each device already connected to the
+server so it uploads its latest changes. Then:
+
+- **Browsers** show a login page and stay signed in for 180 days.
+- **Android devices** connected without a password stop syncing. In Settings,
+  choose **Disconnect from server**, then **Use my own server** again with the
+  password, and pick **Use the server's data**.
+
+To reach the server without a VPN, give it a public **HTTPS** address. With
+[Tailscale Funnel](https://tailscale.com/kb/1223/funnel), on the server itself:
+
+```sh
+tailscale funnel --bg 3000
+```
+
+Tailscale prints the `https://....ts.net` address to use, in browsers and in the
+Android app. Other people's devices do not need Tailscale. A reverse proxy or
+tunnel of your own works too if it serves HTTPS, sets `X-Forwarded-Proto` and
+`X-Forwarded-For`, and passes `/api/*` through.
+
+- **It is one shared account.** Everyone with the password sees and can change the same profiles and saved credentials. Profile PINs do not separate people.
+- **Use a long, unique password.** After 10 wrong passwords in 15 minutes an address has to wait, and after 100 in total nobody new can sign in until the 15 minutes are over. Devices already signed in are not affected.
+- **Changing the password signs everyone out**, once the server has restarted.
+- **Without a password, Funnel visitors are refused.** This check recognises Tailscale Funnel only: other tunnels and proxies look like local traffic, so set the password before you turn them on.
+- **Keep `ALLOW_PRIVATE_PROXY=false`** on a public server, keep port 3000 itself closed, and install updates.
 
 ### Remote Control from the Android App
 
@@ -138,16 +178,17 @@ replacement cloud watchlist service.
 ## Network and Security
 
 The provided Compose file binds `127.0.0.1:3000`. Node's documented start command
-also binds loopback. For access from other devices, place a reverse proxy with
-HTTPS and authentication in front of it, or use a trusted VPN. Do not simply
+also binds loopback. For access from other devices, set a password (above) and
+put HTTPS in front of it, or use a trusted VPN. Do not simply
 publish port 3000 to the internet: local profiles/PINs are not server access
 control, and unauthenticated visitors could use your API quota/proxy routes.
 
 Use a stable origin such as `https://media.example.com` and a certificate your
 devices trust. HTTPS (or localhost) is needed for secure browser media APIs;
 plain HTTP on a LAN IP is not equivalent to localhost. A Next.js reverse proxy
-must forward both page requests and `/api/*`, not just static files. Protect the
-API paths with the same authentication as the pages.
+must forward both page requests and `/api/*`, not just static files. The
+password covers both. If you use your own proxy login instead, protect the API
+paths too; the Android app cannot sign in to a proxy login.
 
 LAN/private-address proxying is blocked by default. For your private Plex,
 Emby or Jellyfin metadata API, you may set `ALLOW_PRIVATE_PROXY=true` **only on

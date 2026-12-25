@@ -110,6 +110,11 @@ export function selfhostAccountSync() {
   return config.selfHosted && Boolean(config.accountBackendUrl);
 }
 
+/** A self-hosted server whose visitors sign in with a password (ARVIO_PASSWORD_HASH). */
+export function selfhostPasswordProtected() {
+  return config.selfHosted && browserSelfhostRuntimeConfig()?.passwordProtected === true;
+}
+
 export function hasNetlifyBackendConfig() {
   return hasNetlifyBackendUrl() && config.appAnonKey.length > 40;
 }

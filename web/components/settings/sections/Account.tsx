@@ -5,7 +5,7 @@ import { weTrakrClient, type WeTrakrCode } from "@/lib/wetrakr";
 import { mdblistClient } from "@/lib/mdblist";
 import { simklClient } from "@/lib/simkl";
 import { useTranslation } from "@/lib/i18n";
-import { config, getAuthPortalUrl, hasNetlifyBackendConfig, hasSimklConfig, hasSupabaseConfig, hasTraktConfig, selfhostAccountSync } from "@/lib/config";
+import { config, getAuthPortalUrl, hasNetlifyBackendConfig, hasSimklConfig, hasSupabaseConfig, hasTraktConfig, selfhostAccountSync, selfhostPasswordProtected } from "@/lib/config";
 import { useApp, useAppPick } from "@/lib/store";
 import { PremiumAccount } from "@/components/shell/PremiumAccount";
 
@@ -45,12 +45,22 @@ export function AccountSection() {
     setSyncBusy(true);
     try { await refreshData(); } finally { setSyncBusy(false); }
   };
+  const passwordProtected = selfhostPasswordProtected();
+  const leaveServer = async () => {
+    // The page reloads into the login page; without a reply the cookie may still be valid.
+    const response = await fetch("/api/logout", { method: "POST" }).catch(() => null);
+    if (!response?.ok) return;
+    signOut();
+    window.location.replace("/");
+  };
   const stamp = buildStamp();
   return (
     <>
       <SectionHeader
         title={shared ? "Server account" : config.selfHosted ? "Local account" : "ARVIO account"}
-        description={shared
+        description={shared && passwordProtected
+          ? "This server keeps your profiles, settings, addons, tracker connections and progress for everyone who signs in with its password."
+          : shared
           ? "This server keeps your profiles, settings, addons, tracker connections and progress, and every device on your network that opens it gets them, with no sign-in."
           : config.selfHosted
           ? "This copy of ARVIO Web keeps profiles and settings in this browser."
@@ -64,6 +74,7 @@ export function AccountSection() {
               <strong>{auth.email}</strong>
               <span>{shared ? translateUi(SHARED_ACCOUNT_STATUS) : translateUi("Signed in to ARVIO Cloud")}{activeProfile ? ` · ${translateUi("Profile")}: ${activeProfile.name}` : ""}</span>
             </div>
+            {passwordProtected && <button type="button" className="st-btn" onClick={() => void leaveServer()}><LogOut size={16} /> {translateUi("Sign out")}</button>}
             {!shared && <button type="button" className="st-btn" onClick={signOut}><LogOut size={16} /> {translateUi("Sign out")}</button>}
           </div>
         ) : config.selfHosted ? (

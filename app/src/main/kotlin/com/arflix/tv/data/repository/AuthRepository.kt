@@ -972,24 +972,40 @@ class AuthRepository @Inject constructor(
     class SelfHostConnectException(message: String) : Exception(message)
 
     /**
-     * Asks the server at [rawUrl] for its household session (POST /api/account/auth-login). The
-     * server needs no credentials: on a trusted network the network is the access control.
+     * Asks the server at [rawUrl] for its household session (POST /api/account/auth-login), with
+     * [password] when it has one (ARVIO_PASSWORD_HASH). A server without a password relies on its
+     * trusted network. The password is only sent, never stored: the session replaces it.
      * Changes nothing on this device.
      */
-    suspend fun requestSelfHostSession(rawUrl: String): Result<SelfHostSession> {
+    suspend fun requestSelfHostSession(rawUrl: String, password: String = ""): Result<SelfHostSession> {
         val baseUrl = SelfHostServer.normalize(rawUrl)
             ?: return Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_invalid_url)))
+        if (password.isNotEmpty() && !SelfHostServer.canSendPasswordTo(baseUrl)) {
+            return Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_needs_https)))
+        }
+        val credentials = JSONObject().apply { if (password.isNotEmpty()) put("password", password) }
         return withContext(Dispatchers.IO) {
             try {
                 val request = Request.Builder()
                     .url("${SelfHostServer.accountApiBaseFor(baseUrl)}/auth-login")
                     .header("Cache-Control", "no-cache, no-store")
-                    .post(JSONObject().toString().toRequestBody(jsonMediaType))
+                    .post(credentials.toString().toRequestBody(jsonMediaType))
                     .build()
                 selfHostHttpClient().newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     if (response.code == 404) {
                         throw SelfHostConnectException(context.getString(R.string.selfhost_error_not_enabled))
+                    }
+                    if (response.code == 401) {
+                        throw SelfHostConnectException(
+                            context.getString(
+                                if (password.isEmpty()) R.string.selfhost_error_password_required
+                                else R.string.selfhost_error_wrong_password
+                            )
+                        )
+                    }
+                    if (response.code == 429) {
+                        throw SelfHostConnectException(context.getString(R.string.selfhost_error_too_many_attempts))
                     }
                     if (!response.isSuccessful) {
                         throw SelfHostConnectException(context.getString(R.string.selfhost_error_http, response.code))

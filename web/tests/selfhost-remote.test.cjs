@@ -23,7 +23,7 @@ function server(t, { env: extraEnv = {}, hub: hubOptions = {} } = {}) {
   const merge = load('lib/server/accountSync/merge.ts', {
     './vendor/syncMerge': syncMerge, './vendor/watchlistSync': watchlistSync, '../../addonChanges': load('lib/addonChanges.ts')
   });
-  const store = load('lib/server/accountSync/store.ts', { './merge': merge, './vendor/syncMerge': syncMerge }, globals);
+  const store = load('lib/server/accountSync/store.ts', { '../siteAuth': load('lib/server/siteAuth.ts', {}, globals), './merge': merge, './vendor/syncMerge': syncMerge }, globals);
   const protocol = load('lib/remote/protocol.ts');
   const validate = load('lib/server/remote/validate.ts', { '@/lib/remote/protocol': protocol });
   const hubModule = load('lib/server/remote/hub.ts', { '@/lib/remote/protocol': protocol }, globals);

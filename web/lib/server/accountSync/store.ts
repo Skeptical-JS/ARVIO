@@ -4,6 +4,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, open, readFile, readdir, rename, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
+import { passwordFingerprint, passwordHash } from "../siteAuth";
 import { mergeIntoStored, type Payload } from "./merge";
 import { applyProgressOperation, type ProgressOperation } from "./vendor/syncMerge";
 
@@ -50,7 +51,8 @@ export class AccountStore {
   private queue: Promise<unknown> = Promise.resolve();
   private identity: Promise<Identity> | null = null;
 
-  constructor(private readonly directory: string) {}
+  /** [fingerprint] ties sessions to the server's password; "" when it has none. */
+  constructor(private readonly directory: string, private readonly fingerprint = "") {}
 
   private path(name: string) { return resolve(this.directory, name); }
 
@@ -89,6 +91,8 @@ export class AccountStore {
     try {
       const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as Record<string, unknown>;
       if (claims.iss !== ISSUER || claims.typ !== type || claims.sub !== identity.userId) return null;
+      // Made before the password was set, or with an old one.
+      if (this.fingerprint && claims.pwd !== this.fingerprint) return null;
       if (typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
       return identity.userId;
     } catch {
@@ -100,7 +104,7 @@ export class AccountStore {
   async issueSession() {
     const identity = await this.loadIdentity();
     const now = Math.floor(Date.now() / 1000);
-    const claims = { iss: ISSUER, sub: identity.userId, email: HOUSEHOLD_EMAIL, iat: now };
+    const claims = { iss: ISSUER, sub: identity.userId, email: HOUSEHOLD_EMAIL, iat: now, ...(this.fingerprint ? { pwd: this.fingerprint } : {}) };
     return {
       access_token: this.sign(identity, { ...claims, typ: "access", exp: now + ACCESS_TTL_S }),
       refresh_token: this.sign(identity, { ...claims, typ: "refresh", exp: now + REFRESH_TTL_S, jti: randomBytes(8).toString("hex") }),
@@ -151,10 +155,13 @@ export class AccountStore {
   }
 }
 
-let shared: { directory: string; store: AccountStore } | null = null;
+let shared: { directory: string; fingerprint: string; store: AccountStore } | null = null;
 
 export function accountStore(env: Record<string, string | undefined> = process.env) {
   const directory = accountDirectory(env);
-  if (shared?.directory !== directory) shared = { directory, store: new AccountStore(directory) };
+  const fingerprint = passwordFingerprint(passwordHash(env));
+  if (shared?.directory !== directory || shared.fingerprint !== fingerprint) {
+    shared = { directory, fingerprint, store: new AccountStore(directory, fingerprint) };
+  }
   return shared.store;
 }

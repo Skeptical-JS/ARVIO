@@ -2375,9 +2375,11 @@
     <string name="selfhost_use_own_server">Use my own server</string>
     <string name="selfhost_use_own_server_desc">Sync profiles, history, addons and settings with your own ARVIO web server instead of ARVIO Cloud</string>
     <string name="selfhost_connect_title">Use my own server</string>
-    <string name="selfhost_connect_desc">Enter the address of your ARVIO web server. This device then syncs with it instead of ARVIO Cloud, like the browsers that open it. The server needs the shared account turned on (ARVIO_TRUSTED_NETWORK_SYNC=true), and this device must reach it, for example over your Tailnet.</string>
+    <string name="selfhost_connect_desc">Enter the address of your ARVIO web server. This device then syncs with it instead of ARVIO Cloud, like the browsers that open it. The server needs the shared account turned on (ARVIO_TRUSTED_NETWORK_SYNC=true), and this device must reach it: over your Tailnet, or at an https address if the server has a password.</string>
     <string name="selfhost_address_label">Server address</string>
     <string name="selfhost_address_placeholder">http://media.tailnet.ts.net:3000</string>
+    <string name="selfhost_password_label">Server password</string>
+    <string name="selfhost_password_placeholder">Leave empty if the server has none</string>
     <string name="selfhost_connect">Connect</string>
     <string name="selfhost_connecting">Connecting…</string>
     <string name="selfhost_status_connecting">Connecting to the server…</string>
@@ -2387,6 +2389,10 @@
     <string name="selfhost_error_invalid_url">Enter the server\'s address, for example http://media.tailnet.ts.net:3000</string>
     <string name="selfhost_error_unreachable">Can\'t reach the server. Check the address and that this device is on the same network (or Tailnet).</string>
     <string name="selfhost_error_not_enabled">This server doesn\'t have the shared account turned on (ARVIO_TRUSTED_NETWORK_SYNC=true)</string>
+    <string name="selfhost_error_password_required">This server needs a password.</string>
+    <string name="selfhost_error_wrong_password">That password isn\'t right.</string>
+    <string name="selfhost_error_too_many_attempts">Too many wrong passwords. Wait 15 minutes and try again.</string>
+    <string name="selfhost_error_needs_https">Use the server\'s https address. This one would send the password unencrypted.</string>
     <string name="selfhost_error_not_arvio">That address didn\'t answer like an ARVIO server.</string>
     <string name="selfhost_error_http">The server answered with an error (HTTP %1$d).</string>
     <string name="selfhost_cloud_signin_blocked">This device syncs with your own server. Disconnect from it to sign in to ARVIO Cloud.</string>
