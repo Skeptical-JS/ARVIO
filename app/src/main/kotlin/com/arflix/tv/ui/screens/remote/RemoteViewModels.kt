@@ -52,6 +52,7 @@ internal fun playOnMessage(outcome: PlayOnOutcome): Int? = when (outcome) {
 @StringRes
 internal fun ackErrorMessage(error: String?): Int = when (error) {
     RemoteAckErrors.PROFILE_LOCKED -> R.string.remote_error_profile_locked
+    RemoteAckErrors.DIFFERENT_PROFILE -> R.string.remote_error_different_profile
     RemoteAckErrors.NO_PROFILE -> R.string.remote_error_no_profile
     RemoteAckErrors.KIDS_BLOCKED -> R.string.remote_error_kids_blocked
     RemoteAckErrors.NOT_PLAYING -> R.string.remote_error_not_playing

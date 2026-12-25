@@ -217,7 +217,7 @@ export type PlayMediaPlan =
   | { ok: false; error: RemoteAckError }
   | {
       ok: true;
-      /** Switch to this profile first (null: keep the active one). */
+      /** Open this profile first: none was chosen in the tab (null: keep the active one). */
       switchTo: Profile | null;
       /** The profile the title plays on: its kids gate applies. */
       profile: Profile;
@@ -231,24 +231,26 @@ export type PlayMediaPlan =
 
 /**
  * Profile and source decisions for playMedia (REMOTE-CONTROL.md):
- * - the phone's profile when it exists here and is not PIN-locked, else profile_locked;
- * - otherwise this tab's profile in use, else no_profile;
+ * - a tab with a profile in use only plays for a phone on that same profile, else
+ *   different_profile: a title never moves from one profile to another;
+ * - a tab with no profile chosen yet opens the phone's profile, unless it is PIN-locked
+ *   (profile_locked) or does not exist here (no_profile);
  * - the phone's exact source when the browser can play it, else this tab picks ("auto").
  */
 export function planPlayMedia(input: { command: PlayMediaCommand; profiles: Profile[]; activeProfile: Profile | null; inApp: boolean }): PlayMediaPlan {
   const { command, profiles, activeProfile, inApp } = input;
-  const requested = command.profileId ? profiles.find((profile) => profile.id === command.profileId) : undefined;
   let switchTo: Profile | null = null;
   let profile: Profile;
-  if (requested) {
-    const alreadyIn = inApp && activeProfile?.id === requested.id;
-    if (!alreadyIn && requested.isLocked && requested.pin) return { ok: false, error: "profile_locked" };
-    switchTo = alreadyIn ? null : requested;
-    profile = alreadyIn && activeProfile ? activeProfile : requested;
-  } else if (activeProfile && inApp) {
+  if (activeProfile && inApp) {
+    // Also refuses a phone that names no profile: it cannot be shown to be the same one.
+    if (command.profileId !== activeProfile.id) return { ok: false, error: "different_profile" };
     profile = activeProfile;
   } else {
-    return { ok: false, error: "no_profile" };
+    const requested = command.profileId ? profiles.find((candidate) => candidate.id === command.profileId) : undefined;
+    if (!requested) return { ok: false, error: "no_profile" };
+    if (requested.isLocked && requested.pin) return { ok: false, error: "profile_locked" };
+    switchTo = requested;
+    profile = requested;
   }
   const { media } = command;
   const namesEpisode = media.mediaType === "movie" || (media.season !== undefined && media.episode !== undefined);

@@ -255,22 +255,31 @@ const profiles = [
 ];
 const movie = { type: 'playMedia', media: { tmdbId: 603, mediaType: 'movie', title: 'The Matrix' } };
 
-test('playMedia picks the profile as the protocol says', () => {
+test('playMedia never crosses profiles', () => {
   const plan = (command, activeProfile, inApp = true) => plain(commands.planPlayMedia({ command, profiles, activeProfile, inApp }));
+  const different = { ok: false, error: 'different_profile' };
   assert.equal(plan({ ...movie, profileId: 'adult' }, profiles[0]).switchTo, null, 'already in use');
-  assert.equal(plan({ ...movie, profileId: 'kid' }, profiles[0]).switchTo.id, 'kid');
-  assert.deepEqual(plan({ ...movie, profileId: 'locked' }, profiles[0]), { ok: false, error: 'profile_locked' });
+  assert.equal(plan({ ...movie, profileId: 'adult' }, profiles[0]).profile.id, 'adult');
+  assert.deepEqual(plan({ ...movie, profileId: 'kid' }, profiles[0]), different);
+  assert.deepEqual(plan({ ...movie, profileId: 'adult' }, profiles[2]), different, 'a kids tab is not switched to an adult profile');
+  assert.deepEqual(plan({ ...movie, profileId: 'locked' }, profiles[0]), different);
   assert.equal(plan({ ...movie, profileId: 'locked' }, profiles[1]).ok, true, 'a locked profile already in use stays');
-  assert.deepEqual(plan({ ...movie, profileId: 'locked' }, profiles[1], false), { ok: false, error: 'profile_locked' }, 'on the profile picker it needs its PIN');
-  assert.equal(plan({ ...movie, profileId: 'gone' }, profiles[0]).profile.id, 'adult', 'an unknown id keeps the tab profile');
+  assert.deepEqual(plan({ ...movie, profileId: 'gone' }, profiles[0]), different, 'an unknown profile');
+  assert.deepEqual(plan(movie, profiles[0]), different, 'a phone that names no profile');
+});
+
+test('playMedia opens the phone profile only when the tab has none', () => {
+  const plan = (command, activeProfile, inApp = false) => plain(commands.planPlayMedia({ command, profiles, activeProfile, inApp }));
+  assert.equal(plan({ ...movie, profileId: 'adult' }, null).switchTo.id, 'adult');
+  assert.equal(plan({ ...movie, profileId: 'adult' }, profiles[2]).switchTo.id, 'adult', 'back on the profile picker');
+  assert.deepEqual(plan({ ...movie, profileId: 'locked' }, profiles[1]), { ok: false, error: 'profile_locked' }, 'on the profile picker it needs its PIN');
   assert.deepEqual(plan({ ...movie, profileId: 'gone' }, null), { ok: false, error: 'no_profile' });
   assert.deepEqual(plan(movie, null), { ok: false, error: 'no_profile' });
-  assert.deepEqual(plan(movie, profiles[0], false), { ok: false, error: 'no_profile' }, 'nobody picked a profile here yet');
-  assert.equal(plan({ ...movie, profileId: 'adult' }, null, false).switchTo.id, 'adult');
+  assert.deepEqual(plan(movie, profiles[0]), { ok: false, error: 'no_profile' }, 'nobody picked a profile here yet');
 });
 
 test('playMedia plays the exact stream when it can, otherwise picks its own', () => {
-  const plan = (command) => plain(commands.planPlayMedia({ command, profiles, activeProfile: profiles[0], inApp: true }));
+  const plan = (command) => plain(commands.planPlayMedia({ command: { profileId: 'adult', ...command }, profiles, activeProfile: profiles[0], inApp: true }));
   const stream = { url: 'https://cdn.example/matrix.mkv', addonName: 'Torrentio', quality: '1080p', infoHash: 'abc', subtitles: [{ url: 'https://subs/en.srt', lang: 'en' }], behaviorHints: { filename: 'Matrix.mkv', notWebReady: true } };
   const exact = plan({ ...movie, stream, startPositionSeconds: 120 });
   assert.equal(exact.mode, 'exact');

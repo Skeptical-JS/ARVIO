@@ -123,11 +123,14 @@ Transport commands with no open player are acknowledged
 - `media` (`RemoteMedia`): `tmdbId`, `mediaType` (`movie`/`tv`), and for
   episodes TMDB `season` and `episode`. `imdbId`, titles and artwork are hints.
 - `profileId`: the phone's active profile. Profiles are shared through the
-  household account, so the id is the same on both. If it exists here and is
-  not PIN-locked, the tab switches to it. If it is locked:
-  `{ok:false, error:"profile_locked"}`. If the tab has no active profile and
-  none was given or usable: `{ok:false, error:"no_profile"}`. Kids profiles
-  keep their gate (`kids_blocked`).
+  household account, so the id is the same on both. A title only continues on
+  a tab that uses the same profile: a tab on another profile (or a command
+  without a `profileId`) gets `{ok:false, error:"different_profile"}`, and the
+  tab never switches away from the profile in use. A tab with no profile chosen
+  yet opens the phone's profile, unless it has a PIN
+  (`{ok:false, error:"profile_locked"}`) or does not exist there
+  (`{ok:false, error:"no_profile"}`). Kids profiles keep their gate
+  (`kids_blocked`).
 - `stream` (`RemoteStream`, optional): the exact source picked on the phone.
   The tab plays it only when a browser can: an `http(s)` URL, not a magnet or
   bare info hash, no required request headers

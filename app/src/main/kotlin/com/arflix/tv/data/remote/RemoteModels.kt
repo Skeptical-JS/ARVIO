@@ -144,6 +144,8 @@ enum class RemotePlayMode(val wire: String) {
 object RemoteAckErrors {
     const val NO_PROFILE = "no_profile"
     const val PROFILE_LOCKED = "profile_locked"
+    /** The browser is on another profile than this phone; titles do not move between profiles. */
+    const val DIFFERENT_PROFILE = "different_profile"
     const val KIDS_BLOCKED = "kids_blocked"
     const val NOT_PLAYING = "not_playing"
     const val UNSUPPORTED = "unsupported"

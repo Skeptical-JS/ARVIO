@@ -112,6 +112,7 @@ export type RemoteCommandAck = {
 export type RemoteAckError =
   | "no_profile"
   | "profile_locked"
+  | "different_profile"
   | "kids_blocked"
   | "not_playing"
   | "unsupported"

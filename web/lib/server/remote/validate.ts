@@ -34,7 +34,7 @@ const MAX_MESSAGE_LENGTH = 500;
 
 const PLAYER_STATES: readonly RemotePlayerState[] = ["idle", "loading", "playing", "paused", "buffering", "ended", "error"];
 const ACK_ERRORS: readonly RemoteAckError[] = [
-  "no_profile", "profile_locked", "kids_blocked", "not_playing", "unsupported", "disabled", "invalid_command", "failed"
+  "no_profile", "profile_locked", "different_profile", "kids_blocked", "not_playing", "unsupported", "disabled", "invalid_command", "failed"
 ];
 
 // C0/C1 controls and the bidirectional overrides that can disguise a name.

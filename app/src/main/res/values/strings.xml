@@ -2424,6 +2424,7 @@
     <string name="remote_play_on_auto">That source can\'t play in a browser, so it\'s picking its own</string>
     <string name="remote_play_on_no_answer">Sent. The browser hasn\'t answered yet.</string>
     <string name="remote_error_profile_locked">That profile has a PIN. Unlock it in the browser, or pick another profile there.</string>
+    <string name="remote_error_different_profile">That browser is using another profile. Switch it to this profile to continue there.</string>
     <string name="remote_error_no_profile">Choose a profile in the browser first.</string>
     <string name="remote_error_kids_blocked">That title isn\'t available on the browser\'s kids profile.</string>
     <string name="remote_error_not_playing">Nothing is playing in that browser.</string>
