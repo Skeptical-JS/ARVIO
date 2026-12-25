@@ -431,7 +431,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             castManager = castManager,
             canCast = { castManager.isCastableUrl(uiState.selectedStreamUrl) },
             onDismiss = { showCastChooser = false },
-            onPlayInBrowser = if (playOnAvailable) ({ playOn.wanted = true }) else null
+            onPlayOn = if (playOnAvailable) ({ deviceId -> playOn.ask(deviceId) }) else null
         )
     }
     val castError by castManager.castError.collectAsStateWithLifecycle()
@@ -2782,6 +2782,27 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         onOpenRemote = args.onOpenRemoteControl
     )
 
+    // A phone's remote for this player, when this device is a TV.
+    if (!args.isLiveStream) {
+        PlayerTvRemoteHost(
+            player = exoPlayer, isReleased = { playerReleased }, viewModel = viewModel, uiState = uiState,
+            mediaType = args.mediaType, mediaId = args.mediaId, imdbId = args.imdbId,
+            season = args.tmdbSeasonNumber, episode = args.tmdbEpisodeNumber,
+            playNext = nextEpisodeIdentity?.takeIf { nextEpisodeAirDateResolution == NextEpisodeAirDateResolution.Allowed }?.let { next ->
+                {
+                    val selected = latestUiState.selectedStream
+                    playNextEpisode(
+                        next,
+                        selected?.addonId?.takeIf { it.isNotBlank() },
+                        selected?.source?.takeIf { it.isNotBlank() },
+                        selected?.behaviorHints?.bingeGroup?.takeIf { it.isNotBlank() }
+                    )
+                }
+            },
+            onClose = onExitPlayer,
+        )
+    }
+
     // Tracks the last confirmed position from the Chromecast so we can resume
     // ExoPlayer from it after disconnecting (remoteMediaClient is null by then).
     var lastCastPositionMs by remember { mutableStateOf(0L) }
@@ -5067,7 +5088,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         showCastChooser = true
                     } else {
                         // Shown only for "Play on": no TV can play this stream.
-                        playOn.wanted = true
+                        playOn.ask()
                     }
                 },
                 onRetryPlayback = {

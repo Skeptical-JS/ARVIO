@@ -21,10 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,7 +67,10 @@ class PlayOnRequest(
     val label: String,
     val command: RemoteCommand.PlayMedia,
     val onSent: (() -> Unit)? = null,
-)
+) {
+    /** Already picked (a TV in the cast list): sent there at once; the picker shows the progress. */
+    var targetDeviceId: String? = null
+}
 
 /**
  * Remote control and "Play on" exist only on phones and tablets connected to a self-hosted
@@ -76,6 +81,14 @@ fun rememberRemoteControlAvailable(): Boolean {
     val isTouch = LocalDeviceType.current.isTouchDevice()
     val baseUrl by SelfHostServer.baseUrl.collectAsState()
     return isTouch && baseUrl != null
+}
+
+/** The TVs with ARVIO that are reachable now and on this phone's profile. */
+@Composable
+internal fun rememberArvioTvs(): List<RemoteDeviceSummary> {
+    val viewModel: PlayOnViewModel = hiltViewModel()
+    val state by viewModel.watchState.collectAsStateWithLifecycle()
+    return remember(state.devices) { state.devices.filter { it.isTv && it.online } }
 }
 
 /** "media.tailnet.ts.net:3000" for the empty-state hint. */
@@ -110,22 +123,30 @@ fun PlayOnHost(
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnOpenRemote by rememberUpdatedState(onOpenRemote)
 
+    val send = { deviceId: String ->
+        val sending = currentRequest
+        viewModel.send(deviceId, sending.command) { outcome ->
+            playOnMessage(outcome)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            if (outcome is PlayOnOutcome.Sent) {
+                sending.onSent?.invoke()
+                currentOnDismiss()
+                currentOnOpenRemote(outcome.deviceId)
+            }
+        }
+    }
+    LaunchedEffect(request) {
+        request.targetDeviceId?.let { target ->
+            request.targetDeviceId = null
+            send(target)
+        }
+    }
+
     RemoteDevicePickerDialog(
         subtitle = request.label,
         state = state,
         lastDeviceId = lastDeviceId,
         sendingTo = sendingTo,
-        onPick = { device ->
-            val sending = currentRequest
-            viewModel.send(device.deviceId, sending.command) { outcome ->
-                playOnMessage(outcome)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                if (outcome is PlayOnOutcome.Sent) {
-                    sending.onSent?.invoke()
-                    currentOnDismiss()
-                    currentOnOpenRemote(outcome.deviceId)
-                }
-            }
-        },
+        onPick = { device -> send(device.deviceId) },
         onDismiss = onDismiss,
     )
 }
@@ -274,7 +295,7 @@ internal fun RemoteDeviceRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(
-            imageVector = Icons.Default.Laptop,
+            imageVector = if (device.isTv) Icons.Default.Tv else Icons.Default.Laptop,
             contentDescription = null,
             tint = Color.White.copy(alpha = alpha),
             modifier = Modifier.size(24.dp)

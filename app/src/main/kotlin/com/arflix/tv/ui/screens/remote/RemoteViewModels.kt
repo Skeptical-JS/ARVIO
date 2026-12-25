@@ -57,6 +57,7 @@ internal fun ackErrorMessage(error: String?): Int = when (error) {
     RemoteAckErrors.NO_PROFILE -> R.string.remote_error_no_profile
     RemoteAckErrors.KIDS_BLOCKED -> R.string.remote_error_kids_blocked
     RemoteAckErrors.NOT_PLAYING -> R.string.remote_error_not_playing
+    RemoteAckErrors.CANNOT_OPEN -> R.string.remote_error_cannot_open
     RemoteAckErrors.UNSUPPORTED -> R.string.remote_error_unsupported
     RemoteAckErrors.DISABLED -> R.string.remote_error_disabled
     RemoteAckErrors.INVALID_COMMAND -> R.string.remote_error_invalid

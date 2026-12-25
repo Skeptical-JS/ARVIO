@@ -162,6 +162,11 @@ connect to each other; both talk to this server, so both must reach it (a
 tailnet is the simplest way). See [REMOTE-CONTROL.md](REMOTE-CONTROL.md) for
 the protocol.
 
+A TV with the ARVIO app signed in to this server works the same way, and the
+phone's cast button lists it. With the GitHub APK the title also opens ARVIO on
+the TV when it is closed: on Android 10 and later, say yes when the TV app asks
+to be allowed to open itself. The TV has to be on and connected to the network.
+
 The browser tab and the phone each keep a long-lived event stream open on
 `/api/remote/events` and `/api/remote/watch`. A reverse proxy in front of the
 server must pass these through without buffering or compressing them (the

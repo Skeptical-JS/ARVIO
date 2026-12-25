@@ -228,6 +228,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var iptvRepository: Lazy<com.arflix.tv.data.repository.IptvRepository>
 
+    @Inject
+    lateinit var tvReceiver: Lazy<com.arflix.tv.data.remote.TvReceiver>
+
     private var jankStats: JankStats? = null
     private var pendingLauncherRequest by mutableStateOf<LauncherContinueWatchingRequest?>(null)
     private var pendingInstallPackUrl by mutableStateOf<String?>(null)
@@ -271,6 +274,18 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                     partnerDeliveryRepository.get().runForegroundSession()
+                }
+            }
+        }
+        if (initialDeviceType == DeviceType.TV) {
+            // "Play on" from a phone: listed on the self-hosted server while one is set.
+            lifecycleScope.launch {
+                repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    com.arflix.tv.data.selfhost.SelfHostServer.baseUrl.collect { server ->
+                        if (server == null) return@collect
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tvReceiver.get() }.start()
+                        com.arflix.tv.data.remote.TvReceiverService.startIfNeeded(this@MainActivity)
+                    }
                 }
             }
         }
@@ -537,6 +552,16 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         idleReturnCoordinator.onUserInteraction()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        com.arflix.tv.data.remote.TvRemoteState.appInForeground.value = true
+    }
+
+    override fun onStop() {
+        com.arflix.tv.data.remote.TvRemoteState.appInForeground.value = false
+        super.onStop()
     }
 
     override fun onResume() {
@@ -1063,6 +1088,16 @@ fun ArflixApp(
                     }
             )
         }
+    }
+
+    if (deviceType == DeviceType.TV) {
+        com.arflix.tv.ui.screens.remote.TvPlayOnHost(
+            navController = navController,
+            activeProfile = activeProfile,
+            sessionProfileId = selectedSessionProfileId,
+            currentRoute = currentRoute,
+            onOpenProfile = { selectedSessionProfileId = it },
+        )
     }
 
     LaunchedEffect(activeProfile?.id, canOpenPendingLink, pendingLauncherRequest) {

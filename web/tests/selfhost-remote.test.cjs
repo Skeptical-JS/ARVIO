@@ -332,6 +332,20 @@ test('commands go to the tab that was active most recently', async (t) => {
   await b.cancel();
 });
 
+test('a TV app is listed as a TV and may say it cannot open itself', async (t) => {
+  const { call, login, receiver } = server(t);
+  const { access_token: token } = await login();
+  const tv = await receiver(token, { name: 'Living room', platform: 'android-tv' });
+  await tv.nextEvent('hello');
+  const [device] = (await call('devices', { token })).body.devices;
+  assert.deepEqual([device.kind, device.platform, device.name], ['tv', 'android-tv', 'Living room']);
+  const sending = call('command', { token, body: { deviceId: DEVICE, command: { type: 'playMedia', media: { tmdbId: 603, mediaType: 'movie' } } } });
+  const { commandId } = await tv.nextEvent('command');
+  await call('ack', { method: 'POST', token, body: { commandId, ack: { ok: false, error: 'cannot_open' } } });
+  assert.deepEqual((await sending).body.ack, { ok: false, error: 'cannot_open' });
+  await tv.cancel();
+});
+
 test('the device list names the profile of the tab commands go to', async (t) => {
   const { call, login, receiver, watcher } = server(t);
   const { access_token: token } = await login();

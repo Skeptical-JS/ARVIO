@@ -26,6 +26,15 @@ also accept it as the `access_token` query parameter. A missing or invalid
 token gets `401 {"error":"unauthorized"}`; the client refreshes with
 `/api/account/auth-refresh` and retries once.
 
+The ARVIO Android app on a **TV** that is signed in to this server is a receiver
+too, listed with `kind: "tv"` (it reports `platform: "android-tv"`). The GitHub
+APK keeps a small background service connected, also after a restart, so a
+phone can open ARVIO on the TV when it is closed. Since Android 10 the TV must
+allow this once ("Display over other apps"; the app asks). Without it a closed
+app answers `{ok:false, error:"cannot_open"}`. The TV reports the profile open
+in the app or, when it is closed, the last one used; a profile with a PIN counts
+only while it is open.
+
 ## Identity
 
 - `deviceId`: per browser (web: `localStorage["arvio.web.remote.deviceId"]`) or
@@ -142,7 +151,8 @@ Transport commands with no open player are acknowledged
   (`behaviorHints.proxyHeaders.request`), and not a loopback or emulator host
   (`localhost`, `127.*`, `10.0.2.2`, `[::1]`). Then the ack's `mode` is
   `"exact"`. Otherwise, or if that stream fails, the tab finds a source
-  itself with its own addons, as its Play button does: `mode: "auto"`.
+  itself with its own addons, as its Play button does: `mode: "auto"`. A TV can
+  also send request headers, so it plays those sources too.
 - `startPositionSeconds`: resume point. Without it the tab uses its own
   Continue Watching position.
 - Playback always uses the browser player, never a configured external player.

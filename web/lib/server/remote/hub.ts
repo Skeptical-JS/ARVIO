@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
   REMOTE_LIMITS,
+  TV_PLATFORM,
   type RemoteCommand,
   type RemoteCommandAck,
   type RemoteCommandEnvelope,
@@ -258,7 +259,7 @@ export class RemoteHub {
     return {
       deviceId: device.deviceId,
       name: device.name,
-      kind: "web",
+      kind: device.platform === TV_PLATFORM ? "tv" : "web",
       ...(device.platform ? { platform: device.platform } : {}),
       online,
       // An online device is being seen right now.
