@@ -21,6 +21,7 @@ on:
     branches:
       - feature/offline-downloads
       - feature/remote-control
+      - claude/eager-bardeen-01v0dy
 
 concurrency:
   group: offline-fork-apk-${{ github.ref }}

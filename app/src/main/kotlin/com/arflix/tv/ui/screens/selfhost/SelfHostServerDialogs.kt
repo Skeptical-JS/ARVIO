@@ -49,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -186,23 +188,85 @@ private fun SelfHostButton(
     }
 }
 
-/** The server address. Focus order on a TV: 0 address, 1 cancel, 2 connect. */
+@Composable
+private fun SelfHostTextField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    focused: Boolean,
+    enabled: Boolean,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    visualTransformation: VisualTransformation = VisualTransformation.None
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = ArflixTypography.caption,
+            color = if (focused) Pink else TextSecondary,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            enabled = enabled,
+            placeholder = { Text(placeholder, color = TextSecondary) },
+            textStyle = ArflixTypography.body.copy(color = TextPrimary),
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            colors = TextFieldDefaults.colors(
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                disabledTextColor = TextSecondary,
+                focusedContainerColor = Color.White.copy(alpha = 0.1f),
+                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                disabledContainerColor = Color.White.copy(alpha = 0.05f),
+                focusedIndicatorColor = Pink,
+                unfocusedIndicatorColor = Color.Transparent,
+                cursorColor = Pink
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) Pink else Color.White.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(8.dp)
+                )
+        )
+    }
+}
+
+/** The server address and password. Focus order on a TV: 0 address, 1 password, 2 cancel, 3 connect. */
 @Composable
 private fun SelfHostConnectModal(
     isWorking: Boolean,
     status: String?,
     error: String?,
-    onConnect: (String) -> Unit,
+    onConnect: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val touchDevice = LocalDeviceType.current.isTouchDevice()
     var url by rememberSaveable { mutableStateOf("") }
+    // Not saveable: a password must not end up in the saved instance state.
+    var password by remember { mutableStateOf("") }
     var focusedIndex by remember { mutableIntStateOf(0) }
     val urlRequester = remember { FocusRequester() }
+    val passwordRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { if (!touchDevice) runCatching { urlRequester.requestFocus() } }
     LaunchedEffect(focusedIndex) {
-        if (!touchDevice && focusedIndex == 0) runCatching { urlRequester.requestFocus() }
+        if (touchDevice) return@LaunchedEffect
+        when (focusedIndex) {
+            0 -> runCatching { urlRequester.requestFocus() }
+            1 -> runCatching { passwordRequester.requestFocus() }
+        }
     }
 
     SelfHostModalCard(
@@ -210,13 +274,13 @@ private fun SelfHostConnectModal(
         onKey = { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                 Key.Back, Key.Escape -> { onDismiss(); true }
-                Key.DirectionUp -> { focusedIndex = 0; true }
-                Key.DirectionDown -> { if (focusedIndex == 0) focusedIndex = 2; true }
-                Key.DirectionLeft -> { if (focusedIndex == 2) focusedIndex = 1; focusedIndex != 0 }
-                Key.DirectionRight -> { if (focusedIndex == 1) focusedIndex = 2; focusedIndex != 0 }
+                Key.DirectionUp -> { focusedIndex = if (focusedIndex >= 2) 1 else 0; true }
+                Key.DirectionDown -> { when (focusedIndex) { 0 -> focusedIndex = 1; 1 -> focusedIndex = 3 }; true }
+                Key.DirectionLeft -> { if (focusedIndex == 3) focusedIndex = 2; focusedIndex >= 2 }
+                Key.DirectionRight -> { if (focusedIndex == 2) focusedIndex = 3; focusedIndex >= 2 }
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> when (focusedIndex) {
-                    1 -> { onDismiss(); true }
-                    2 -> { if (!isWorking) onConnect(url); true }
+                    2 -> { onDismiss(); true }
+                    3 -> { if (!isWorking) onConnect(url, password); true }
                     else -> false
                 }
                 else -> false
@@ -235,44 +299,35 @@ private fun SelfHostConnectModal(
             color = TextSecondary,
             modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
         )
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.selfhost_address_label),
-                style = ArflixTypography.caption,
-                color = if (focusedIndex == 0) Pink else TextSecondary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-            TextField(
-                value = url,
-                onValueChange = { url = it },
-                singleLine = true,
-                enabled = !isWorking,
-                placeholder = { Text(stringResource(R.string.selfhost_address_placeholder), color = TextSecondary) },
-                textStyle = ArflixTypography.body.copy(color = TextPrimary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (!isWorking) onConnect(url) }),
-                colors = TextFieldDefaults.colors(
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    disabledTextColor = TextSecondary,
-                    focusedContainerColor = Color.White.copy(alpha = 0.1f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    disabledContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = Pink,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Pink
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(urlRequester)
-                    .onFocusChanged { if (touchDevice && it.isFocused) focusedIndex = 0 }
-                    .border(
-                        width = if (focusedIndex == 0) 2.dp else 1.dp,
-                        color = if (focusedIndex == 0) Pink else Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-            )
-        }
+        SelfHostTextField(
+            label = stringResource(R.string.selfhost_address_label),
+            value = url,
+            onValueChange = { url = it },
+            placeholder = stringResource(R.string.selfhost_address_placeholder),
+            focused = focusedIndex == 0,
+            enabled = !isWorking,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = {
+                focusedIndex = 1
+                runCatching { passwordRequester.requestFocus() }
+            }),
+            focusRequester = urlRequester,
+            onFocused = { if (touchDevice) focusedIndex = 0 }
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        SelfHostTextField(
+            label = stringResource(R.string.selfhost_password_label),
+            value = password,
+            onValueChange = { password = it },
+            placeholder = stringResource(R.string.selfhost_password_placeholder),
+            focused = focusedIndex == 1,
+            enabled = !isWorking,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { if (!isWorking) onConnect(url, password) }),
+            focusRequester = passwordRequester,
+            onFocused = { if (touchDevice) focusedIndex = 1 }
+        )
 
         val message = if (isWorking) status else error
         if (!message.isNullOrBlank()) {
@@ -292,7 +347,7 @@ private fun SelfHostConnectModal(
         ) {
             SelfHostButton(
                 text = stringResource(R.string.cancel),
-                focused = focusedIndex == 1,
+                focused = focusedIndex == 2,
                 primary = false,
                 enabled = !isWorking,
                 modifier = Modifier.weight(1f),
@@ -300,11 +355,11 @@ private fun SelfHostConnectModal(
             )
             SelfHostButton(
                 text = stringResource(if (isWorking) R.string.selfhost_connecting else R.string.selfhost_connect),
-                focused = focusedIndex == 2,
+                focused = focusedIndex == 3,
                 primary = true,
                 enabled = !isWorking,
                 modifier = Modifier.weight(1f),
-                onClick = { onConnect(url) }
+                onClick = { onConnect(url, password) }
             )
         }
     }

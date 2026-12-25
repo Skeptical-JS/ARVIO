@@ -72,13 +72,13 @@ class SelfHostServerViewModel @Inject constructor(
         _uiState.update { it.copy(showConnectDialog = false, error = null, status = null) }
     }
 
-    fun connect(rawUrl: String) {
+    fun connect(rawUrl: String, password: String) {
         if (_uiState.value.isWorking || SelfHostServer.isActive) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isWorking = true, error = null, status = context.getString(R.string.selfhost_status_connecting))
             }
-            val session = authRepository.requestSelfHostSession(rawUrl).getOrElse { error ->
+            val session = authRepository.requestSelfHostSession(rawUrl, password).getOrElse { error ->
                 fail(error.message)
                 return@launch
             }

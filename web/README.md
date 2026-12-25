@@ -95,7 +95,9 @@ If every device that can reach the server is yours (a Tailscale tailnet, a VPN,
 your home LAN), set `ARVIO_TRUSTED_NETWORK_SYNC=true` and the server keeps one
 shared account like ARVIO Cloud: every browser that opens it gets the same
 profiles, addons, settings, progress and tracker connections, without signing
-in. See [Shared Account on a Trusted Network](docs/SELF-HOSTING.md#shared-account-on-a-trusted-network).
+in. To reach it from anywhere, or share it with someone outside that network, set
+a server password with `npm run password:selfhost`. See
+[Shared Account on a Trusted Network](docs/SELF-HOSTING.md#shared-account-on-a-trusted-network).
 
 SIMKL V2 access/refresh tokens are the exception to browser-local storage: they
 stay encrypted on the server, linked to a profile-specific HttpOnly cookie.

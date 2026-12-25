@@ -10,6 +10,8 @@ export interface SelfhostRuntimeConfig {
   resolverUrl: string;
   /** The server shares one account with every browser that opens it (ARVIO_TRUSTED_NETWORK_SYNC). */
   accountSync: boolean;
+  /** Visitors sign in with a password (ARVIO_PASSWORD_HASH). Never the hash itself. */
+  passwordProtected: boolean;
 }
 
 declare global {
@@ -46,7 +48,8 @@ export function normalizeSelfhostRuntimeConfig(value: Partial<SelfhostRuntimeCon
     telegramApiId: id && hash ? id : "",
     telegramApiHash: id && hash ? hash : "",
     resolverUrl: publicResolver(value.resolverUrl),
-    accountSync: value.accountSync === true
+    accountSync: value.accountSync === true,
+    passwordProtected: value.passwordProtected === true
   };
 }
 
@@ -68,6 +71,7 @@ export function serverSelfhostRuntimeConfig(env: Record<string, string | undefin
     telegramApiId: env.TELEGRAM_API_ID || env.NEXT_PUBLIC_TELEGRAM_API_ID || "",
     telegramApiHash: env.TELEGRAM_API_HASH || env.NEXT_PUBLIC_TELEGRAM_API_HASH || "",
     resolverUrl: env.ARVIO_RESOLVER_URL || env.NEXT_PUBLIC_ARVIO_RESOLVER_URL || "",
-    accountSync: env.ARVIO_TRUSTED_NETWORK_SYNC === "true"
+    accountSync: env.ARVIO_TRUSTED_NETWORK_SYNC === "true",
+    passwordProtected: Boolean(env.ARVIO_PASSWORD_HASH?.trim())
   });
 }
