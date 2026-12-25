@@ -304,6 +304,10 @@ fun AppNavigation(
 
     SideEffect { com.arflix.tv.ui.components.NewsNavigation.open = { navigateTopLevel(Screen.News.route) } }
     SideEffect {
+        com.arflix.tv.ui.components.AccountMenuNavigation.openDownloads = { navController.navigate(Screen.Downloads.route) }
+        com.arflix.tv.ui.components.AccountMenuNavigation.openRemoteControl = { navController.navigate(Screen.RemoteControl.createRoute()) }
+    }
+    SideEffect {
         com.arflix.tv.ui.components.MusicNavigation.open = {
             // The TV top bar's Music chip names the playing song, so it opens on that song.
             if (com.arflix.tv.music.MusicNowPlaying.song.value != null) com.arflix.tv.music.MusicNowPlaying.requestOpenPlayer()

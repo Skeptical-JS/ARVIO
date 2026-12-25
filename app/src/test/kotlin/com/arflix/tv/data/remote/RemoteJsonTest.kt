@@ -133,7 +133,7 @@ class RemoteJsonTest {
                  "canNext":true,"playBlocked":false,"streamLabel":"1080p · Torrentio","profileName":"Alex",
                  "updatedAt":1765900000123}},
               {"deviceId":"web-ijklmnop","name":"Chrome on Windows","kind":"web","online":false,
-               "lastSeenAt":1765899000000,"status":null},
+               "lastSeenAt":1765899000000,"profileId":null,"status":null},
               {"name":"no id, dropped"}
             ]}
         """.trimIndent()
@@ -155,6 +155,9 @@ class RemoteJsonTest {
         assertEquals(1765900000123L, status.updatedAt)
         assertFalse(devices[1].online)
         assertNull(devices[1].status)
+        assertFalse("an older server leaves profileId out", first.reportsProfile)
+        assertTrue(devices[1].reportsProfile)
+        assertNull(devices[1].profileId)
     }
 
     @Test fun statusAndDeviceRoundTrip() {
@@ -176,7 +179,7 @@ class RemoteJsonTest {
             error = null,
             updatedAt = 42L,
         )
-        val device = RemoteDeviceSummary("web-abcdefgh", "Safari on macOS", "web", "macOS", true, 7L, status)
+        val device = RemoteDeviceSummary("web-abcdefgh", "Safari on macOS", "web", "macOS", true, 7L, status, profileId = "p1")
         val parsed = RemoteJson.parseDevice(JSONObject(RemoteJson.device(device).toString()))
         assertEquals(device, parsed)
     }

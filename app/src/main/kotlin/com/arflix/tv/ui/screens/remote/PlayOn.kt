@@ -1,6 +1,7 @@
 package com.arflix.tv.ui.screens.remote
 
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -185,7 +186,11 @@ private fun RemoteDevicePickerDialog(
             Spacer(Modifier.height(10.dp))
             val devices = remember(state.devices, lastDeviceId) { pickerOrder(state.devices, lastDeviceId) }
             if (devices.isEmpty()) {
-                RemoteDevicesEmpty(state, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                RemoteDevicesEmpty(
+                    state,
+                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    hint = R.string.remote_picker_empty_hint,
+                )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     items(devices, key = { it.deviceId }) { device ->
@@ -217,7 +222,11 @@ private fun RemoteDevicePickerDialog(
 
 /** No browsers: why (an error from the server) or how to get one ("Open ARVIO in a browser on …"). */
 @Composable
-internal fun RemoteDevicesEmpty(state: RemoteWatchState, modifier: Modifier = Modifier) {
+internal fun RemoteDevicesEmpty(
+    state: RemoteWatchState,
+    modifier: Modifier = Modifier,
+    @StringRes hint: Int = R.string.remote_devices_empty_hint,
+) {
     val error = state.error?.takeIf { state.connection == RemoteConnection.FAILED }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when {
@@ -235,7 +244,7 @@ internal fun RemoteDevicesEmpty(state: RemoteWatchState, modifier: Modifier = Mo
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    stringResource(R.string.remote_devices_empty_hint, selfHostServerLabel()),
+                    stringResource(hint, selfHostServerLabel()),
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 13.sp
                 )

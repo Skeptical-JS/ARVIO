@@ -127,6 +127,10 @@ data class RemoteDeviceSummary(
     val online: Boolean,
     val lastSeenAt: Long,
     val status: RemotePlayerStatus?,
+    /** The profile in use in the browser; null when none is open there. */
+    val profileId: String? = null,
+    /** False for a server too old to say which profile a browser uses. */
+    val reportsProfile: Boolean = true,
 )
 
 enum class RemotePlayMode(val wire: String) {
@@ -294,6 +298,7 @@ object RemoteJson {
         putOpt("platform", device.platform)
         put("online", device.online)
         put("lastSeenAt", device.lastSeenAt)
+        if (device.reportsProfile) put("profileId", device.profileId ?: JSONObject.NULL)
         put("status", device.status?.let { status(it) } ?: JSONObject.NULL)
     }
 
@@ -420,6 +425,8 @@ object RemoteJson {
             online = json.booleanOrNull("online") == true,
             lastSeenAt = json.longOrNull("lastSeenAt") ?: 0L,
             status = parseStatus(json.optJSONObject("status")),
+            profileId = json.stringOrNull("profileId"),
+            reportsProfile = json.has("profileId"),
         )
     }
 

@@ -26,6 +26,12 @@ object NewsNavigation {
     var pendingArticle: com.arflix.tv.data.news.NewsArticle? = null
 }
 
+/** Opens Downloads and Remote control from the phone avatar menu, like [NewsNavigation]. */
+object AccountMenuNavigation {
+    var openDownloads: () -> Unit = {}
+    var openRemoteControl: () -> Unit = {}
+}
+
 /** Opens the Music tab from a TV top bar, like [NewsNavigation]. */
 object MusicNavigation {
     var open: () -> Unit = {}

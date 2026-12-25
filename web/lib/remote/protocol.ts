@@ -98,6 +98,8 @@ export type RemoteDeviceSummary = {
   platform?: string;
   online: boolean;
   lastSeenAt: number;
+  /** The profile in use in the tab commands go to; null when none is open there. */
+  profileId: string | null;
   status: RemotePlayerStatus | null;
 };
 

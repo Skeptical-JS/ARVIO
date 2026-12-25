@@ -174,7 +174,7 @@ test('a tab registers over its event stream and phones see it in the device list
   assert.equal(listed.status, 200);
   assert.equal(listed.headers.get('cache-control'), 'no-store');
   assert.deepEqual(listed.body.devices, [{
-    deviceId: DEVICE, name: 'Firefox on Linux', kind: 'web', platform: 'linux', online: true, lastSeenAt: 1_000_000, status: null
+    deviceId: DEVICE, name: 'Firefox on Linux', kind: 'web', platform: 'linux', online: true, lastSeenAt: 1_000_000, profileId: null, status: null
   }]);
 
   await tab.cancel();
@@ -330,6 +330,31 @@ test('commands go to the tab that was active most recently', async (t) => {
     'the device shows the status of the tab commands go to');
   await a.cancel();
   await b.cancel();
+});
+
+test('the device list names the profile of the tab commands go to', async (t) => {
+  const { call, login, receiver, watcher } = server(t);
+  const { access_token: token } = await login();
+  const a = await receiver(token, { tabId: TAB_A });
+  const phone = await watcher(token);
+  const profile = async () => (await phone.nextEvent('devices')).devices[0].profileId;
+  const post = (tabId, rest) => call('status', { method: 'POST', token, body: { deviceId: DEVICE, tabId, active: true, status: null, ...rest } });
+  assert.equal(await profile(), null, 'nothing posted yet');
+  await post(TAB_A, { profileId: 'p1' });
+  assert.equal(await profile(), 'p1');
+  await post(TAB_A, { profileId: 'p2' });
+  assert.equal(await profile(), 'p2', 'switching profile updates the list though the player did not change');
+  const b = await receiver(token, { tabId: TAB_B });
+  await phone.nextEvent('devices');
+  await post(TAB_B, { profileId: null });
+  assert.equal(await profile(), null, 'the active tab is on the profile picker');
+  await b.cancel();
+  assert.equal(await profile(), 'p2', 'closing it leaves the other tab');
+  await post(TAB_A, {});
+  assert.equal(await profile(), null, 'a tab that does not say has no known profile');
+  assert.equal((await post(TAB_A, { profileId: 7 })).status, 400);
+  await a.cancel();
+  await phone.cancel();
 });
 
 test('watching phones get the device list and every status', async (t) => {

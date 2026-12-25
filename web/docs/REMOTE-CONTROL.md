@@ -59,10 +59,12 @@ text/event-stream`, `cache-control: no-store, no-transform`,
 
 ### `POST /api/remote/status` (receiver)
 
-`{deviceId, tabId, name?, platform?, active?: boolean, status: RemotePlayerStatus | null}`
+`{deviceId, tabId, name?, platform?, active?: boolean, profileId?: string | null, status: RemotePlayerStatus | null}`
 → `200 {"ok":true}`. Sent on every meaningful change (state, track, media)
 and every 5 s while playing; `null` when the player is closed. The server
 keeps the newest status per device and tells watching controllers.
+`profileId` is the profile in use in the tab, `null` (or left out) when none is
+open; a change of profile is posted at once.
 
 ### `POST /api/remote/ack` (receiver)
 
@@ -75,7 +77,10 @@ Unknown or expired `commandId`: `200 {"ok":false}`.
 
 → `200 {"devices": RemoteDeviceSummary[]}`, newest activity first. Online
 devices, plus devices that went offline in the last 10 minutes
-(`online: false`).
+(`online: false`). Each has the `profileId` of the tab commands go to, `null`
+when no profile is open there. The Android app's "Play on" list shows only
+devices on the phone's own profile; its remote control screen lists all. A
+server from before this field leaves it out, and the app then lists every device.
 
 ### `POST /api/remote/command` (controller)
 
@@ -92,7 +97,7 @@ devices, plus devices that went offline in the last 10 minutes
 
 Live updates for a controller screen. Without `deviceId`, all devices.
 
-- On connect and whenever the list changes: `event: devices`,
+- On connect and whenever the list (or a device's `profileId`) changes: `event: devices`,
   `data: {"devices": RemoteDeviceSummary[]}`.
 - On every status post: `event: status`,
   `data: {"deviceId":"…","status": RemotePlayerStatus|null}`.

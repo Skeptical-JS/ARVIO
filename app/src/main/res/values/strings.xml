@@ -2419,6 +2419,7 @@
     <string name="remote_picker_choose_device">Choose a browser</string>
     <string name="remote_devices_empty">No browsers found</string>
     <string name="remote_devices_empty_hint">Open ARVIO in a browser on %1$s and keep the tab open.</string>
+    <string name="remote_picker_empty_hint">Open ARVIO in a browser on %1$s, choose this profile there and keep the tab open.</string>
     <string name="remote_device_offline">Offline</string>
     <string name="remote_device_last_used">Last used</string>
     <string name="remote_device_idle">Nothing playing</string>

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.runningFold
@@ -76,7 +77,7 @@ internal fun remoteErrorMessage(error: RemoteError): Int = when (error) {
 private fun Flow<com.arflix.tv.data.remote.RemoteWatchEvent>.toWatchState(): Flow<RemoteWatchState> =
     runningFold(RemoteWatchState()) { state, event -> state.reduce(event, RemoteControlRepository.nowMs()) }
 
-/** The "Play on" device picker: lists the browsers and sends a title to one. */
+/** The "Play on" device picker: lists the browsers on this phone's profile and sends a title to one. */
 @HiltViewModel
 class PlayOnViewModel @Inject constructor(
     private val repository: RemoteControlRepository,
@@ -85,6 +86,7 @@ class PlayOnViewModel @Inject constructor(
 
     val watchState: StateFlow<RemoteWatchState> = repository.watch(null)
         .toWatchState()
+        .combine(profileManager.activeProfileId) { state, profileId -> state.forProfile(profileId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemoteWatchState())
 
     val lastDeviceId: StateFlow<String?> = repository.lastDeviceId

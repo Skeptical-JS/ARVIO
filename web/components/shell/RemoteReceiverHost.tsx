@@ -90,6 +90,7 @@ export function RemoteReceiverHost() {
       refreshToken: () => authClient.refresh(),
       handlers: { enabled: () => remoteControlEnabled(), transport: dispatchPlayerTransport, playMedia },
       status: () => remoteStatusFor(readPlayerSnapshot(), storeRef.current.activeProfile?.name, Date.now()),
+      profileId: () => storeRef.current.view === "app" ? storeRef.current.activeProfile?.id ?? null : null,
       active: () => {
         if (readPlayerSnapshot()?.state === "playing") return true;
         return document.visibilityState === "visible" && (typeof document.hasFocus !== "function" || document.hasFocus());

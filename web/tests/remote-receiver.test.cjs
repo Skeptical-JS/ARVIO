@@ -376,6 +376,7 @@ test('the receiver acknowledges commands and posts status with a bearer token', 
     refreshToken: async () => {},
     handlers: { enabled: () => true, transport: () => ({ ok: true }), playMedia: async () => ({ ok: true, mode: 'auto' }) },
     status: () => null,
+    profileId: () => 'p1',
     active: () => true,
     createEventSource: (url) => { source = { url, closed: false, onerror: null, addEventListener: (type, fn) => { listeners[type] = fn; }, close() { this.closed = true; } }; return source; },
     fetch: async (url, init) => { requests.push({ url, init }); return { ok: true, status: 200 }; },
@@ -391,7 +392,7 @@ test('the receiver acknowledges commands and posts status with a bearer token', 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(requests[0].url, '/api/remote/status');
   assert.equal(requests[0].init.headers.Authorization, 'Bearer tok');
-  assert.deepEqual(JSON.parse(requests[0].init.body), { deviceId: 'device-123', tabId: 'tab-12345', name: 'Lounge', platform: 'windows', active: true, status: null });
+  assert.deepEqual(JSON.parse(requests[0].init.body), { deviceId: 'device-123', tabId: 'tab-12345', name: 'Lounge', platform: 'windows', active: true, profileId: 'p1', status: null });
   listeners.command({ data: JSON.stringify({ commandId: 'cmd-1', command: { type: 'pause' }, sentAt: 1 }) });
   await new Promise((resolve) => setTimeout(resolve, 10));
   const ack = requests.find((request) => request.url === '/api/remote/ack');

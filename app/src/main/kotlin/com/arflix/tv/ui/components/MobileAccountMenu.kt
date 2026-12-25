@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.People
@@ -53,18 +55,30 @@ import com.arflix.tv.data.model.Profile
 import kotlinx.coroutines.launch
 
 /** Destinations that left the phone tab bar and now live behind the profile avatar. */
-internal enum class MobileAccountAction { SWITCH_PROFILE, NEWS, SETTINGS }
+internal enum class MobileAccountAction { SWITCH_PROFILE, NEWS, DOWNLOADS, REMOTE_CONTROL, SETTINGS }
 
-/** News stays out of the menu when the profile hid it or is a kids profile, like its old tab. */
-internal fun mobileAccountActions(hiddenSections: Collection<String>, isKids: Boolean): List<MobileAccountAction> =
+/**
+ * News stays out of the menu when the profile hid it or is a kids profile, like its old tab.
+ * Downloads and Remote control show under the same conditions as their rows in Settings.
+ */
+internal fun mobileAccountActions(
+    hiddenSections: Collection<String>,
+    isKids: Boolean,
+    downloads: Boolean = false,
+    remoteControl: Boolean = false,
+): List<MobileAccountAction> =
     MobileAccountAction.entries.filter {
-        it != MobileAccountAction.NEWS ||
-            com.arflix.tv.util.isNavigationSectionVisible("news", hiddenSections, isKids)
+        when (it) {
+            MobileAccountAction.NEWS -> com.arflix.tv.util.isNavigationSectionVisible("news", hiddenSections, isKids)
+            MobileAccountAction.DOWNLOADS -> downloads
+            MobileAccountAction.REMOTE_CONTROL -> remoteControl
+            MobileAccountAction.SWITCH_PROFILE, MobileAccountAction.SETTINGS -> true
+        }
     }
 
 /**
- * Round profile avatar for phone headers. A tap opens a sheet with Switch profile, News and
- * Settings, the places that used to take three of the seven tabs.
+ * Round profile avatar for phone headers. A tap opens a sheet with Switch profile, News,
+ * Downloads, Remote control and Settings.
  */
 @Composable
 fun MobileAccountButton(
@@ -132,8 +146,11 @@ private fun MobileAccountSheet(
             action()
         }
     }
-    val actions = remember(NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv) {
-        mobileAccountActions(NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv)
+    // The Downloads page needs a profile to list.
+    val downloads = com.arflix.tv.BuildConfig.OFFLINE_DOWNLOADS_ENABLED && profile != null
+    val remoteControl = com.arflix.tv.ui.screens.remote.rememberRemoteControlAvailable()
+    val actions = remember(NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv, downloads, remoteControl) {
+        mobileAccountActions(NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv, downloads, remoteControl)
     }
     // The sheet is its own window, whose LocalContext is the Activity again: its resources keep
     // the language the app started in. Hand it the app-language context the screen uses.
@@ -183,6 +200,12 @@ private fun MobileAccountSheet(
                         MobileAccountAction.NEWS -> AccountRow(
                             Icons.Filled.Newspaper, stringResource(R.string.nav_news),
                         ) { closeThen { NewsNavigation.open() } }
+                        MobileAccountAction.DOWNLOADS -> AccountRow(
+                            Icons.Filled.Download, stringResource(R.string.downloads_title),
+                        ) { closeThen { AccountMenuNavigation.openDownloads() } }
+                        MobileAccountAction.REMOTE_CONTROL -> AccountRow(
+                            Icons.Filled.Cast, stringResource(R.string.remote_control_title),
+                        ) { closeThen { AccountMenuNavigation.openRemoteControl() } }
                         MobileAccountAction.SETTINGS -> AccountRow(
                             Icons.Filled.Settings, stringResource(R.string.settings),
                         ) { closeThen(onOpenSettings) }
