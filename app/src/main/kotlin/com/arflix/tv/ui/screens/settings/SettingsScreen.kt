@@ -965,7 +965,7 @@ fun SettingsScreen(
             "catalogs" -> uiState.catalogs.size + 2 // Add + Import + Built-in collections toggle + catalogs
             "stremio" -> stremioAddons.size + 2 // rows + refresh + community + add button
             "plugins" -> pluginsMaxIndex
-            "accounts" -> 22 // Includes About & Credits and device-local usage opt-in.
+            "accounts" -> 23 // Includes About & Credits and device-local usage opt-in.
             else -> 0
         }
     }
@@ -1166,6 +1166,7 @@ fun SettingsScreen(
     }
 
     var showCloudDisconnectConfirm by remember { mutableStateOf(false) }
+    var showSelfHostDisconnectConfirm by remember { mutableStateOf(false) }
     var showTraktDisconnectConfirm by remember { mutableStateOf(false) }
     var showMdbListDisconnectConfirm by remember { mutableStateOf(false) }
     var cloudDialogEmail by remember { mutableStateOf("") }
@@ -1243,6 +1244,7 @@ fun SettingsScreen(
         uiState.showAppUpdateDialog ||
         uiState.showUnknownSourcesDialog ||
         showCloudDisconnectConfirm ||
+        showSelfHostDisconnectConfirm ||
         showTraktDisconnectConfirm ||
         showMdbListDisconnectConfirm ||
         showCatalogPackInput ||
@@ -2029,13 +2031,22 @@ fun SettingsScreen(
                                         "accounts" -> {
                                             when (contentFocusIndex) {
                                                 0 -> {
-                                                    if (uiState.isLoggedIn) {
+                                                    if (selfHostUiState.serverUrl != null) {
+                                                        // ARVIO Cloud is off while this device uses its own server (row 1).
+                                                    } else if (uiState.isLoggedIn) {
                                                         showCloudDisconnectConfirm = true
                                                     } else {
                                                         viewModel.startCloudAuth()
                                                     }
                                                 }
                                                 1 -> {
+                                                    if (selfHostUiState.serverUrl != null) {
+                                                        showSelfHostDisconnectConfirm = true
+                                                    } else {
+                                                        selfHostViewModel.openConnectDialog()
+                                                    }
+                                                }
+                                                2 -> {
                                                     if (uiState.isTraktAuthenticated) {
                                                         showTraktDisconnectConfirm = true
                                                     } else if (uiState.isTraktPolling) {
@@ -2044,7 +2055,7 @@ fun SettingsScreen(
                                                         viewModel.startTraktAuth()
                                                     }
                                                 }
-                                                2 -> {
+                                                3 -> {
                                                     // A rejected connection is replaced by connecting again.
                                                     if (uiState.isMdbListConnected && !uiState.mdbListReconnectRequired) {
                                                         showMdbListDisconnectConfirm = true
@@ -2054,42 +2065,42 @@ fun SettingsScreen(
                                                         viewModel.startMdbListAuth()
                                                     }
                                                 }
-                                                3 -> {
+                                                4 -> {
                                                     if (uiState.isSimklConnected || uiState.isSimklPolling) {
                                                         viewModel.disconnectSimkl()
                                                     } else {
                                                         viewModel.startSimklAuth()
                                                     }
                                                 }
-                                                4 -> viewModel.toggleWeTrakr()
-                                                10 -> if (uiState.isWeTrakrConnected) viewModel.setTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, !uiState.trackingWriteToWeTrakr)
-                                                5 -> viewModel.setTrackingReadMode(
+                                                5 -> viewModel.toggleWeTrakr()
+                                                11 -> if (uiState.isWeTrakrConnected) viewModel.setTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, !uiState.trackingWriteToWeTrakr)
+                                                6 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHLIST,
                                                     nextTrackingMode(uiState.trackingWatchlistReadMode, uiState)
                                                 )
-                                                6 -> viewModel.setTrackingReadMode(
+                                                7 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.CONTINUE_WATCHING,
                                                     nextTrackingMode(uiState.trackingContinueReadMode, uiState)
                                                 )
-                                                7 -> viewModel.setTrackingReadMode(
+                                                8 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHED,
                                                     nextTrackingMode(uiState.trackingWatchedReadMode, uiState)
                                                 )
-                                                8 -> if (uiState.isTraktAuthenticated) {
+                                                9 -> if (uiState.isTraktAuthenticated) {
                                                     viewModel.setTrackingWriteTarget(
                                                         com.arflix.tv.data.repository.sync.SyncProvider.TRAKT,
                                                         !uiState.trackingWriteToTrakt
                                                     )
                                                 }
-                                                9 -> if (uiState.isSimklConnected) {
+                                                10 -> if (uiState.isSimklConnected) {
                                                     viewModel.setTrackingWriteTarget(
                                                         com.arflix.tv.data.repository.sync.SyncProvider.SIMKL,
                                                         !uiState.trackingWriteToSimkl
                                                     )
                                                 }
-                                                11 -> onNavigateToTelegramSettings()
-                                                12 -> onNavigateToUsenetSettings()
-                                                13 -> {
+                                                12 -> onNavigateToTelegramSettings()
+                                                13 -> onNavigateToUsenetSettings()
+                                                14 -> {
                                                     if (com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.isSupported) {
                                                         if (com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.isLoggedInFlow.value) {
                                                             com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.logout()
@@ -2098,9 +2109,9 @@ fun SettingsScreen(
                                                         }
                                                     }
                                                 }
-                                                14 -> viewModel.forceCloudSyncNow()
-                                                15 -> viewModel.forceTraktSync()
-                                                16 -> {
+                                                15 -> viewModel.forceCloudSyncNow()
+                                                16 -> viewModel.forceTraktSync()
+                                                17 -> {
                                                     val status = uiState.updateStatus
                                                     when {
                                                         // Also retries after Android's confirmation was cancelled.
@@ -2111,12 +2122,12 @@ fun SettingsScreen(
                                                         else -> viewModel.checkForAppUpdates(force = true, showNoUpdateFeedback = true)
                                                     }
                                                 }
-                                                17 -> viewModel.setQuietUpdateNotifications(!uiState.quietUpdateNotifications)
-                                                18 -> viewModel.setDiagnosticsSharingEnabled(!uiState.diagnosticsSharingEnabled)
-                                                19 -> openExternalUrl(context, PRIVACY_POLICY_URL)
-                                                20 -> openExternalUrl(context, ACCOUNT_DELETION_URL)
-                                                21 -> showCredits = true
-                                                22 -> viewModel.setUsageStatisticsEnabled(!uiState.usageStatisticsEnabled)
+                                                18 -> viewModel.setQuietUpdateNotifications(!uiState.quietUpdateNotifications)
+                                                19 -> viewModel.setDiagnosticsSharingEnabled(!uiState.diagnosticsSharingEnabled)
+                                                20 -> openExternalUrl(context, PRIVACY_POLICY_URL)
+                                                21 -> openExternalUrl(context, ACCOUNT_DELETION_URL)
+                                                22 -> showCredits = true
+                                                23 -> viewModel.setUsageStatisticsEnabled(!uiState.usageStatisticsEnabled)
                                             }
                                         }
                                         "plugins" -> {
@@ -2832,6 +2843,9 @@ fun SettingsScreen(
                             isCloudAuthenticated = uiState.isLoggedIn,
                             cloudEmail = uiState.accountEmail,
                             cloudHint = null,
+                            selfHostUrl = selfHostUiState.serverUrl,
+                            onConnectSelfHost = { selfHostViewModel.openConnectDialog() },
+                            onDisconnectSelfHost = { showSelfHostDisconnectConfirm = true },
                             isTraktAuthenticated = uiState.isTraktAuthenticated,
                             isForceCloudSyncing = uiState.isForceCloudSyncing,
                             lastCloudSyncStatus = uiState.lastCloudSyncStatus?.localizedText(),
@@ -3649,6 +3663,18 @@ fun SettingsScreen(
             )
         }
 
+        if (showSelfHostDisconnectConfirm) {
+            AccountDisconnectConfirmDialog(
+                title = stringResource(R.string.selfhost_disconnect_confirm_title),
+                description = stringResource(R.string.selfhost_disconnect_confirm_desc),
+                onConfirm = {
+                    showSelfHostDisconnectConfirm = false
+                    selfHostViewModel.disconnect()
+                },
+                onDismiss = { showSelfHostDisconnectConfirm = false }
+            )
+        }
+
         if (showTraktDisconnectConfirm) {
             AccountDisconnectConfirmDialog(
                 title = stringResource(R.string.settings_trakt_disconnect_confirm_title),
@@ -3703,7 +3729,11 @@ fun SettingsScreen(
                 userCode = uiState.cloudUserCode.orEmpty(),
                 isWorking = uiState.isCloudAuthWorking,
                 onDismiss = { viewModel.cancelCloudAuth() },
-                onUseEmailPassword = { viewModel.openCloudEmailPasswordDialog() }
+                onUseEmailPassword = { viewModel.openCloudEmailPasswordDialog() },
+                onUseOwnServer = {
+                    viewModel.cancelCloudAuth()
+                    selfHostViewModel.openConnectDialog()
+                }
             )
         }
 
@@ -7555,28 +7585,29 @@ private fun tvSettingsFocusedHelp(section: String, focusedIndex: Int): TvSetting
         "stremio" -> TvSettingsHelp(stringResource(R.string.settings_help_addon), stringResource(R.string.settings_help_addon_desc))
         "accounts" -> when (focusedIndex) {
             0 -> TvSettingsHelp(stringResource(R.string.cloud_account), stringResource(R.string.settings_help_cloud_account_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_help_trakt), stringResource(R.string.settings_help_trakt_desc))
-            2 -> TvSettingsHelp(stringResource(R.string.mdblist_account), stringResource(R.string.settings_mdblist_tagline))
-            3 -> TvSettingsHelp("Simkl", stringResource(R.string.settings_simkl_tagline))
-            4 -> TvSettingsHelp("WeTrakr", stringResource(R.string.settings_wetrakr_tagline))
-            5 -> TvSettingsHelp(stringResource(R.string.settings_routing_watchlist_source), stringResource(R.string.settings_routing_watchlist_source_desc))
-            6 -> TvSettingsHelp(stringResource(R.string.settings_routing_continue_source), stringResource(R.string.settings_routing_continue_source_desc))
-            7 -> TvSettingsHelp(stringResource(R.string.settings_routing_watched_source), stringResource(R.string.settings_routing_watched_source_desc))
-            8 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_trakt), stringResource(R.string.settings_routing_update_trakt_on))
-            9 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_simkl), stringResource(R.string.settings_routing_update_simkl_on))
-            10 -> TvSettingsHelp(stringResource(R.string.settings_wetrakr_update), stringResource(R.string.settings_routing_update_wetrakr_on))
-            11 -> TvSettingsHelp("Telegram", stringResource(R.string.settings_telegram_desc))
-            12 -> TvSettingsHelp(stringResource(R.string.usenet_title), stringResource(R.string.usenet_settings_desc))
-            13 -> TvSettingsHelp("Discord RPC", stringResource(R.string.discord_rpc_help_desc))
-            14 -> TvSettingsHelp(stringResource(R.string.force_cloud_sync), stringResource(R.string.settings_help_force_sync_desc))
-            15 -> TvSettingsHelp(stringResource(R.string.settings_force_trakt_sync), stringResource(R.string.settings_force_trakt_sync_desc))
-            16 -> TvSettingsHelp(stringResource(R.string.settings_help_app_updates), stringResource(R.string.settings_help_app_updates_desc))
-            17 -> TvSettingsHelp(stringResource(R.string.settings_quiet_update_notifications), stringResource(R.string.settings_quiet_update_notifications_desc))
-            18 -> TvSettingsHelp(stringResource(R.string.settings_diagnostics_sharing), stringResource(R.string.settings_diagnostics_sharing_desc))
-            19 -> TvSettingsHelp(stringResource(R.string.settings_privacy_policy), stringResource(R.string.settings_privacy_policy_desc))
-            20 -> TvSettingsHelp(stringResource(R.string.settings_account_data_deletion), stringResource(R.string.settings_account_data_deletion_desc))
-            21 -> TvSettingsHelp(stringResource(R.string.about_credits), stringResource(R.string.about_credits_description))
-            22 -> TvSettingsHelp(stringResource(R.string.settings_usage_statistics), stringResource(R.string.settings_usage_statistics_desc))
+            1 -> TvSettingsHelp(stringResource(R.string.selfhost_use_own_server), stringResource(R.string.selfhost_use_own_server_desc))
+            2 -> TvSettingsHelp(stringResource(R.string.settings_help_trakt), stringResource(R.string.settings_help_trakt_desc))
+            3 -> TvSettingsHelp(stringResource(R.string.mdblist_account), stringResource(R.string.settings_mdblist_tagline))
+            4 -> TvSettingsHelp("Simkl", stringResource(R.string.settings_simkl_tagline))
+            5 -> TvSettingsHelp("WeTrakr", stringResource(R.string.settings_wetrakr_tagline))
+            6 -> TvSettingsHelp(stringResource(R.string.settings_routing_watchlist_source), stringResource(R.string.settings_routing_watchlist_source_desc))
+            7 -> TvSettingsHelp(stringResource(R.string.settings_routing_continue_source), stringResource(R.string.settings_routing_continue_source_desc))
+            8 -> TvSettingsHelp(stringResource(R.string.settings_routing_watched_source), stringResource(R.string.settings_routing_watched_source_desc))
+            9 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_trakt), stringResource(R.string.settings_routing_update_trakt_on))
+            10 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_simkl), stringResource(R.string.settings_routing_update_simkl_on))
+            11 -> TvSettingsHelp(stringResource(R.string.settings_wetrakr_update), stringResource(R.string.settings_routing_update_wetrakr_on))
+            12 -> TvSettingsHelp("Telegram", stringResource(R.string.settings_telegram_desc))
+            13 -> TvSettingsHelp(stringResource(R.string.usenet_title), stringResource(R.string.usenet_settings_desc))
+            14 -> TvSettingsHelp("Discord RPC", stringResource(R.string.discord_rpc_help_desc))
+            15 -> TvSettingsHelp(stringResource(R.string.force_cloud_sync), stringResource(R.string.settings_help_force_sync_desc))
+            16 -> TvSettingsHelp(stringResource(R.string.settings_force_trakt_sync), stringResource(R.string.settings_force_trakt_sync_desc))
+            17 -> TvSettingsHelp(stringResource(R.string.settings_help_app_updates), stringResource(R.string.settings_help_app_updates_desc))
+            18 -> TvSettingsHelp(stringResource(R.string.settings_quiet_update_notifications), stringResource(R.string.settings_quiet_update_notifications_desc))
+            19 -> TvSettingsHelp(stringResource(R.string.settings_diagnostics_sharing), stringResource(R.string.settings_diagnostics_sharing_desc))
+            20 -> TvSettingsHelp(stringResource(R.string.settings_privacy_policy), stringResource(R.string.settings_privacy_policy_desc))
+            21 -> TvSettingsHelp(stringResource(R.string.settings_account_data_deletion), stringResource(R.string.settings_account_data_deletion_desc))
+            22 -> TvSettingsHelp(stringResource(R.string.about_credits), stringResource(R.string.about_credits_description))
+            23 -> TvSettingsHelp(stringResource(R.string.settings_usage_statistics), stringResource(R.string.settings_usage_statistics_desc))
             else -> TvSettingsHelp(stringResource(R.string.settings_help_account_data), stringResource(R.string.settings_help_account_data_desc))
         }
         else -> TvSettingsHelp(stringResource(R.string.settings_help_setting), stringResource(R.string.settings_help_setting_desc))
@@ -11314,6 +11345,9 @@ private fun AccountsSettings(
     isCloudAuthenticated: Boolean,
     cloudEmail: String?,
     cloudHint: String?,
+    selfHostUrl: String?,
+    onConnectSelfHost: () -> Unit,
+    onDisconnectSelfHost: () -> Unit,
     isTraktAuthenticated: Boolean,
     isMdbListConnected: Boolean,
     onConnectMdbList: () -> Unit,
@@ -11369,9 +11403,13 @@ private fun AccountsSettings(
 
         AccountRow(
             name = stringResource(R.string.settings_arvio_cloud),
-            description = cloudEmail ?: stringResource(R.string.settings_cloud_account_desc),
-            isConnected = isCloudAuthenticated,
+            description = when {
+                selfHostUrl != null -> stringResource(R.string.selfhost_cloud_signin_blocked)
+                else -> cloudEmail ?: stringResource(R.string.settings_cloud_account_desc)
+            },
+            isConnected = isCloudAuthenticated && selfHostUrl == null,
             isWorking = false,
+            isEnabled = selfHostUrl == null,
             authCode = null,
             authUrl = null,
             isFocused = focusedIndex == 0,
@@ -11381,6 +11419,20 @@ private fun AccountsSettings(
             onDisconnect = onDisconnectCloud,
             modifier = Modifier.settingsFocusSlot(0),
             expirationText = cloudHint
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Own ARVIO server: sign-in and sync there instead of ARVIO Cloud.
+        AccountRow(
+            name = stringResource(R.string.selfhost_use_own_server),
+            description = selfHostUrl?.let { stringResource(R.string.selfhost_syncing_with, it) }
+                ?: stringResource(R.string.selfhost_use_own_server_desc),
+            isConnected = selfHostUrl != null,
+            isFocused = focusedIndex == 1,
+            onConnect = onConnectSelfHost,
+            onDisconnect = onDisconnectSelfHost,
+            modifier = Modifier.settingsFocusSlot(1)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11399,10 +11451,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.isTraktAuthStarting || trackingUiState.isTraktPolling,
             authCode = trackingUiState.traktCode?.userCode,
             authUrl = trackingUiState.traktCode?.verificationUrl,
-            isFocused = focusedIndex == 1,
+            isFocused = focusedIndex == 2,
             onConnect = { if (trackingUiState.isTraktPolling) onCancelTrakt() else onConnectTrakt() },
             onDisconnect = onDisconnectTrakt,
-            modifier = Modifier.settingsFocusSlot(1),
+            modifier = Modifier.settingsFocusSlot(2),
             expirationText = null  // Don't show expiration - Trakt tokens auto-refresh
         )
 
@@ -11422,10 +11474,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.mdbListConnecting || trackingUiState.isMdbListPolling,
             authCode = trackingUiState.mdbListCode,
             authUrl = trackingUiState.mdbListUrl,
-            isFocused = focusedIndex == 2,
+            isFocused = focusedIndex == 3,
             onConnect = { if (trackingUiState.isMdbListPolling) onCancelMdbList() else onConnectMdbList() },
             onDisconnect = onDisconnectMdbList,
-            modifier = Modifier.settingsFocusSlot(2),
+            modifier = Modifier.settingsFocusSlot(3),
             expirationText = null
         )
 
@@ -11439,10 +11491,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.isSimklAuthStarting || trackingUiState.isSimklPolling,
             authCode = trackingUiState.simklUserCode,
             authUrl = trackingUiState.simklVerificationUrl,
-            isFocused = focusedIndex == 3,
+            isFocused = focusedIndex == 4,
             onConnect = { if (trackingUiState.isSimklPolling) onCancelSimkl() else onConnectSimkl() },
             onDisconnect = onDisconnectSimkl,
-            modifier = Modifier.settingsFocusSlot(3),
+            modifier = Modifier.settingsFocusSlot(4),
             expirationText = null
         )
 
@@ -11455,10 +11507,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.weTrakrBusy,
             authCode = trackingUiState.weTrakrCode?.userCode,
             authUrl = trackingUiState.weTrakrCode?.verificationUrl,
-            isFocused = focusedIndex == 4,
+            isFocused = focusedIndex == 5,
             onConnect = onToggleWeTrakr,
             onDisconnect = onToggleWeTrakr,
-            modifier = Modifier.settingsFocusSlot(4)
+            modifier = Modifier.settingsFocusSlot(5)
         )
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -11466,27 +11518,11 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_watchlist_source),
             description = stringResource(R.string.settings_routing_watchlist_source_desc),
             actionLabel = trackingModeLabel(trackingUiState.trackingWatchlistReadMode),
-            isFocused = focusedIndex == 5,
+            isFocused = focusedIndex == 6,
             onClick = {
                 onTrackingReadMode(
                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHLIST,
                     nextTrackingMode(trackingUiState.trackingWatchlistReadMode, trackingUiState)
-                )
-            },
-            modifier = Modifier.settingsFocusSlot(5)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        SettingsActionRow(
-            title = stringResource(R.string.settings_routing_continue_source),
-            description = stringResource(R.string.settings_routing_continue_source_desc),
-            actionLabel = trackingModeLabel(trackingUiState.trackingContinueReadMode),
-            isFocused = focusedIndex == 6,
-            onClick = {
-                onTrackingReadMode(
-                    com.arflix.tv.data.repository.sync.TrackingFeature.CONTINUE_WATCHING,
-                    nextTrackingMode(trackingUiState.trackingContinueReadMode, trackingUiState)
                 )
             },
             modifier = Modifier.settingsFocusSlot(6)
@@ -11495,17 +11531,33 @@ private fun AccountsSettings(
         Spacer(modifier = Modifier.height(16.dp))
 
         SettingsActionRow(
+            title = stringResource(R.string.settings_routing_continue_source),
+            description = stringResource(R.string.settings_routing_continue_source_desc),
+            actionLabel = trackingModeLabel(trackingUiState.trackingContinueReadMode),
+            isFocused = focusedIndex == 7,
+            onClick = {
+                onTrackingReadMode(
+                    com.arflix.tv.data.repository.sync.TrackingFeature.CONTINUE_WATCHING,
+                    nextTrackingMode(trackingUiState.trackingContinueReadMode, trackingUiState)
+                )
+            },
+            modifier = Modifier.settingsFocusSlot(7)
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsActionRow(
             title = stringResource(R.string.settings_routing_watched_source),
             description = stringResource(R.string.settings_routing_watched_source_desc),
             actionLabel = trackingModeLabel(trackingUiState.trackingWatchedReadMode),
-            isFocused = focusedIndex == 7,
+            isFocused = focusedIndex == 8,
             onClick = {
                 onTrackingReadMode(
                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHED,
                     nextTrackingMode(trackingUiState.trackingWatchedReadMode, trackingUiState)
                 )
             },
-            modifier = Modifier.settingsFocusSlot(7)
+            modifier = Modifier.settingsFocusSlot(8)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11514,9 +11566,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_update_trakt),
             subtitle = stringResource(if (isTraktAuthenticated) R.string.settings_routing_update_trakt_on else R.string.settings_routing_update_trakt_off),
             isEnabled = isTraktAuthenticated && trackingUiState.trackingWriteToTrakt,
-            isFocused = focusedIndex == 8,
+            isFocused = focusedIndex == 9,
             onToggle = { enabled -> if (isTraktAuthenticated) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.TRAKT, enabled) },
-            modifier = Modifier.settingsFocusSlot(8)
+            modifier = Modifier.settingsFocusSlot(9)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11525,9 +11577,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_update_simkl),
             subtitle = stringResource(if (isSimklConnected) R.string.settings_routing_update_simkl_on else R.string.settings_routing_update_simkl_off),
             isEnabled = isSimklConnected && trackingUiState.trackingWriteToSimkl,
-            isFocused = focusedIndex == 9,
+            isFocused = focusedIndex == 10,
             onToggle = { enabled -> if (isSimklConnected) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.SIMKL, enabled) },
-            modifier = Modifier.settingsFocusSlot(9)
+            modifier = Modifier.settingsFocusSlot(10)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11536,9 +11588,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_wetrakr_update),
             subtitle = stringResource(if (trackingUiState.isWeTrakrConnected) R.string.settings_routing_update_wetrakr_on else R.string.settings_routing_update_wetrakr_off),
             isEnabled = trackingUiState.isWeTrakrConnected && trackingUiState.trackingWriteToWeTrakr,
-            isFocused = focusedIndex == 10,
+            isFocused = focusedIndex == 11,
             onToggle = { if (trackingUiState.isWeTrakrConnected) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, it) },
-            modifier = Modifier.settingsFocusSlot(10)
+            modifier = Modifier.settingsFocusSlot(11)
         )
         Spacer(modifier = Modifier.height(16.dp))
         // Telegram
@@ -11552,9 +11604,9 @@ private fun AccountsSettings(
                 else -> stringResource(R.string.settings_telegram_desc)
             },
             actionLabel = if (trackingUiState.isTelegramConnected) stringResource(R.string.connected) else stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 11,
+            isFocused = focusedIndex == 12,
             onClick = onNavigateToTelegram,
-            modifier = Modifier.settingsFocusSlot(11)
+            modifier = Modifier.settingsFocusSlot(12)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11563,9 +11615,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.usenet_title),
             description = stringResource(R.string.usenet_settings_desc),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 12,
+            isFocused = focusedIndex == 13,
             onClick = onNavigateToUsenet,
-            modifier = Modifier.settingsFocusSlot(12)
+            modifier = Modifier.settingsFocusSlot(13)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11585,14 +11637,14 @@ private fun AccountsSettings(
             isConnected = isDiscordLoggedIn,
             isWorking = false,
             isEnabled = isDiscordSupported,
-            isFocused = focusedIndex == 13,
+            isFocused = focusedIndex == 14,
             onConnect = {
                 com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.login(context)
             },
             onDisconnect = {
                 com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.logout()
             },
-            modifier = Modifier.settingsFocusSlot(13)
+            modifier = Modifier.settingsFocusSlot(14)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11609,9 +11661,9 @@ private fun AccountsSettings(
                 stringResource(R.string.settings_signin_to_force_sync)
             },
             actionLabel = if (isForceCloudSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_badge_sync),
-            isFocused = focusedIndex == 14,
+            isFocused = focusedIndex == 15,
             onClick = { if (!isForceCloudSyncing) onForceCloudSync() },
-            modifier = Modifier.settingsFocusSlot(14)
+            modifier = Modifier.settingsFocusSlot(15)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11624,9 +11676,9 @@ private fun AccountsSettings(
                 stringResource(R.string.settings_force_trakt_sync_desc)
             },
             actionLabel = if (trackingUiState.isSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_badge_sync),
-            isFocused = focusedIndex == 15,
+            isFocused = focusedIndex == 16,
             onClick = { if (!trackingUiState.isSyncing) onForceTraktSync() },
-            modifier = Modifier.settingsFocusSlot(15)
+            modifier = Modifier.settingsFocusSlot(16)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11654,11 +11706,11 @@ private fun AccountsSettings(
                 updateStatus is com.arflix.tv.updater.UpdateStatus.UpdateAvailable -> stringResource(R.string.settings_badge_update)
                 else -> stringResource(R.string.settings_badge_check)
             },
-            isFocused = focusedIndex == 16,
+            isFocused = focusedIndex == 17,
             onClick = {
                 if (updateStatus is com.arflix.tv.updater.UpdateStatus.ReadyToInstall) onInstallUpdate() else onCheckUpdates()
             },
-            modifier = Modifier.settingsFocusSlot(16)
+            modifier = Modifier.settingsFocusSlot(17)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11667,9 +11719,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_quiet_update_notifications),
             subtitle = stringResource(R.string.settings_quiet_update_notifications_desc),
             isEnabled = quietUpdateNotifications,
-            isFocused = focusedIndex == 17,
+            isFocused = focusedIndex == 18,
             onToggle = onQuietUpdateNotificationsToggle,
-            modifier = Modifier.settingsFocusSlot(17)
+            modifier = Modifier.settingsFocusSlot(18)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11678,9 +11730,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_diagnostics_sharing),
             subtitle = stringResource(R.string.settings_diagnostics_sharing_desc),
             isEnabled = diagnosticsSharingEnabled,
-            isFocused = focusedIndex == 18,
+            isFocused = focusedIndex == 19,
             onToggle = onDiagnosticsSharingToggle,
-            modifier = Modifier.settingsFocusSlot(18)
+            modifier = Modifier.settingsFocusSlot(19)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11689,9 +11741,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_privacy_policy),
             description = stringResource(R.string.settings_privacy_policy_desc),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 19,
+            isFocused = focusedIndex == 20,
             onClick = onOpenPrivacy,
-            modifier = Modifier.settingsFocusSlot(19)
+            modifier = Modifier.settingsFocusSlot(20)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11700,27 +11752,27 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_account_data_deletion),
             description = stringResource(R.string.settings_account_data_deletion_desc),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 20,
+            isFocused = focusedIndex == 21,
             onClick = onOpenDataDeletion,
-            modifier = Modifier.settingsFocusSlot(20)
+            modifier = Modifier.settingsFocusSlot(21)
         )
         Spacer(modifier = Modifier.height(16.dp))
         SettingsActionRow(
             title = stringResource(R.string.about_credits),
             description = stringResource(R.string.about_credits_description),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 21,
+            isFocused = focusedIndex == 22,
             onClick = onOpenCredits,
-            modifier = Modifier.settingsFocusSlot(21)
+            modifier = Modifier.settingsFocusSlot(22)
         )
         Spacer(modifier = Modifier.height(16.dp))
         SettingsToggleRow(
             title = stringResource(R.string.settings_usage_statistics),
             subtitle = stringResource(R.string.settings_usage_statistics_desc),
             isEnabled = usageStatisticsEnabled,
-            isFocused = focusedIndex == 22,
+            isFocused = focusedIndex == 23,
             onToggle = onUsageStatisticsToggle,
-            modifier = Modifier.settingsFocusSlot(22)
+            modifier = Modifier.settingsFocusSlot(23)
         )
     }
 }

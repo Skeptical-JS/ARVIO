@@ -643,7 +643,13 @@ internal fun ProfileSelectionContent(
                 userCode = uiState.cloudUserCode.orEmpty(),
                 isWorking = uiState.isCloudAuthWorking,
                 onDismiss = { viewModel.cancelCloudAuth() },
-                onUseEmailPassword = { viewModel.openCloudEmailPasswordDialog() }
+                onUseEmailPassword = { viewModel.openCloudEmailPasswordDialog() },
+                onUseOwnServer = viewModel.openSelfHostServer?.let { open ->
+                    {
+                        viewModel.cancelCloudAuth()
+                        open()
+                    }
+                }
             )
         }
 

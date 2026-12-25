@@ -437,6 +437,8 @@ fun CloudPairModal(
     isWorking: Boolean,
     onDismiss: () -> Unit,
     onUseEmailPassword: () -> Unit,
+    // TV: shown as "Use my own server" when set, to sign in to a self-hosted ARVIO server instead.
+    onUseOwnServer: (() -> Unit)? = null,
 ) {
     val effectiveVerificationUrl = remember(verificationUrl, userCode) {
         verificationUrl.ifBlank {
@@ -445,7 +447,7 @@ fun CloudPairModal(
             }.orEmpty()
         }
     }
-    // Focus order: 0 cancel, 1 email/password
+    // Focus order: 0 cancel, 1 email/password, 2 own server
     var focusedIndex by remember { mutableIntStateOf(1) }
     val modalFocusRequester = remember { FocusRequester() }
 
@@ -486,17 +488,19 @@ fun CloudPairModal(
                                         true
                                     }
                                     Key.DirectionLeft -> {
-                                        focusedIndex = 0
+                                        focusedIndex = (focusedIndex - 1).coerceAtLeast(0)
                                         true
                                     }
                                     Key.DirectionRight -> {
-                                        focusedIndex = 1
+                                        focusedIndex = (focusedIndex + 1)
+                                            .coerceAtMost(if (onUseOwnServer != null) 2 else 1)
                                         true
                                     }
                                     Key.Enter, Key.DirectionCenter -> {
                                         when (focusedIndex) {
                                             0 -> { onDismiss(); true }
                                             1 -> { onUseEmailPassword(); true }
+                                            2 -> { onUseOwnServer?.invoke(); true }
                                             else -> false
                                         }
                                     }
@@ -714,6 +718,29 @@ fun CloudPairModal(
                                         text = stringResource(R.string.settings_use_email_password_short),
                                         style = ArflixTypography.button,
                                         color = Color.White
+                                    )
+                                }
+                            }
+                            if (onUseOwnServer != null) {
+                                Spacer(modifier = Modifier.width(12.dp))
+                                val isOwnServerFocused = focusedIndex == 2
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .background(
+                                            color = if (isOwnServerFocused) SuccessGreen else Color.White.copy(alpha = 0.1f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { onUseOwnServer() }
+                                        .padding(vertical = 12.dp, horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.selfhost_use_own_server),
+                                        style = ArflixTypography.button,
+                                        color = if (isOwnServerFocused) Color.White else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
                             }
