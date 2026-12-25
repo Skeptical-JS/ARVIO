@@ -15,6 +15,7 @@ services:
     volumes:
       - simkl-sessions:/app/.data/simkl-sessions
       - wetrakr-sessions:/app/.data/wetrakr-sessions
+      - account-sync:/app/.data/account-sync
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -24,3 +25,4 @@ services:
 volumes:
   simkl-sessions:
   wetrakr-sessions:
+  account-sync:

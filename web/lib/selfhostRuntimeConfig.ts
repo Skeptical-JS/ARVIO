@@ -8,6 +8,8 @@ export interface SelfhostRuntimeConfig {
   telegramApiId: string;
   telegramApiHash: string;
   resolverUrl: string;
+  /** The server shares one account with every browser that opens it (ARVIO_TRUSTED_NETWORK_SYNC). */
+  accountSync: boolean;
 }
 
 declare global {
@@ -43,7 +45,8 @@ export function normalizeSelfhostRuntimeConfig(value: Partial<SelfhostRuntimeCon
     simklV2ClientId: publicId(value.simklV2ClientId),
     telegramApiId: id && hash ? id : "",
     telegramApiHash: id && hash ? hash : "",
-    resolverUrl: publicResolver(value.resolverUrl)
+    resolverUrl: publicResolver(value.resolverUrl),
+    accountSync: value.accountSync === true
   };
 }
 
@@ -64,6 +67,7 @@ export function serverSelfhostRuntimeConfig(env: Record<string, string | undefin
     simklV2ClientId: env.SIMKL_V2_CLIENT_ID || env.NEXT_PUBLIC_SIMKL_V2_CLIENT_ID || "",
     telegramApiId: env.TELEGRAM_API_ID || env.NEXT_PUBLIC_TELEGRAM_API_ID || "",
     telegramApiHash: env.TELEGRAM_API_HASH || env.NEXT_PUBLIC_TELEGRAM_API_HASH || "",
-    resolverUrl: env.ARVIO_RESOLVER_URL || env.NEXT_PUBLIC_ARVIO_RESOLVER_URL || ""
+    resolverUrl: env.ARVIO_RESOLVER_URL || env.NEXT_PUBLIC_ARVIO_RESOLVER_URL || "",
+    accountSync: env.ARVIO_TRUSTED_NETWORK_SYNC === "true"
   });
 }

@@ -139,6 +139,12 @@ sealed class Screen(val route: String) {
         fun createRoute(chatId: Long, title: String): String =
             "telegram_group/$chatId?title=${android.net.Uri.encode(title)}"
     }
+    data object Downloads : Screen("downloads")
+    /** Remote for ARVIO in a browser on the self-hosted server; no deviceId lists the browsers. */
+    data object RemoteControl : Screen("remote?deviceId={deviceId}") {
+        fun createRoute(deviceId: String? = null): String =
+            if (deviceId == null) "remote" else "remote?deviceId=${android.net.Uri.encode(deviceId)}"
+    }
     data object ProfileSelection : Screen("profile_selection")
 
     data object Details : Screen("details/{mediaType}/{mediaId}?initialSeason={initialSeason}&initialEpisode={initialEpisode}&autoPlay={autoPlay}") {
@@ -196,6 +202,24 @@ sealed class Screen(val route: String) {
             return if (params.isNotEmpty()) "$base?${params.joinToString("&")}" else base
         }
     }
+}
+
+/** Plays a finished download from its file on the device; no connection needed. */
+internal fun NavHostController.playOfflineDownload(download: com.arflix.tv.download.OfflineDownload) {
+    val path = download.filePath ?: return
+    navigate(
+        Screen.Player.createRoute(
+            mediaType = download.mediaType,
+            mediaId = download.mediaId,
+            seasonNumber = download.displaySeason,
+            episodeNumber = download.displayEpisode,
+            tmdbSeasonNumber = download.tmdbSeason,
+            tmdbEpisodeNumber = download.tmdbEpisode,
+            imdbId = download.imdbId,
+            streamUrl = android.net.Uri.fromFile(java.io.File(path)).toString(),
+            preferredSourceName = download.sourceLabel.ifBlank { null },
+        )
+    )
 }
 
 internal fun NavHostController.navigateToProfileSelection() {
@@ -531,6 +555,7 @@ fun AppNavigation(
                         onSwitchProfile()
                         navController.navigateToProfileSelection()
                     },
+                    onPlayDownload = { download -> navController.playOfflineDownload(download) },
                     onBack = { navigateHome() }
                 )
             }
@@ -619,6 +644,8 @@ fun AppNavigation(
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTelegramSettings = { navController.navigate(Screen.TelegramSettings.route) },
                     onNavigateToUsenetSettings = { navController.navigate(Screen.UsenetSettings.route) },
+                    onNavigateToDownloads = { navController.navigate(Screen.Downloads.route) },
+                    onNavigateToRemoteControl = { navController.navigate(Screen.RemoteControl.createRoute()) },
                     onSwitchProfile = {
                         onSwitchProfile()
                         navController.navigateToProfileSelection()
@@ -657,6 +684,37 @@ fun AppNavigation(
         ) { backStackEntry ->
             com.arflix.tv.ui.screens.telegram.TelegramGroupScreen(
                 title = backStackEntry.arguments?.getString("title").orEmpty(),
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Offline downloads (GitHub APK, phones and tablets): plays files without a connection.
+        composable(Screen.Downloads.route) {
+            val profileId = currentProfile?.id
+            if (profileId == null) {
+                androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
+            com.arflix.tv.ui.screens.downloads.DownloadsScreen(
+                profileId = profileId,
+                onPlay = { download -> navController.playOfflineDownload(download) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Remote control of ARVIO in a browser (self-hosted server, phones and tablets).
+        composable(
+            route = Screen.RemoteControl.route,
+            arguments = listOf(
+                navArgument("deviceId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            com.arflix.tv.ui.screens.remote.RemoteControlScreen(
+                deviceId = backStackEntry.arguments?.getString("deviceId")?.takeIf { it.isNotBlank() },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -854,6 +912,11 @@ fun AppNavigation(
                         popUpTo(Screen.Home.route) { inclusive = true }
                     }
                 },
+                onNavigateToRemoteControl = { deviceId ->
+                    navController.navigate(Screen.RemoteControl.createRoute(deviceId)) {
+                        launchSingleTop = true
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -964,6 +1027,13 @@ fun AppNavigation(
                 iptvSourceId = iptvSourceId,
                 onBack = { navController.popBackStack() },
                 onOpenAddonSettings = { navigateTopLevel(Screen.Settings.createRoute(initialSection = "stremio")) },
+                // After "Play on" a browser, the phone becomes its remote; the player is closed.
+                onOpenRemoteControl = { deviceId ->
+                    navController.navigate(Screen.RemoteControl.createRoute(deviceId)) {
+                        popUpTo(Screen.Player.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 onPlayNext = { nextIdentity, nextPreferredAddonId, nextPreferredSourceName, nextPreferredBingeGroup ->
                     // Navigate to next episode
                     navController.navigate(

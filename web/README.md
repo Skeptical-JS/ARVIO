@@ -68,7 +68,7 @@ on your network or the internet.
 | Integration | Where to configure | Required? |
 | --- | --- | --- |
 | TMDB | `TMDB_API_KEY` in `.env.local`; use the v3 API key, not the bearer token | For built-in movie/show metadata |
-| Trakt | `TRAKT_CLIENT_ID` and `TRAKT_CLIENT_SECRET`, then connect in Settings | Optional |
+| Trakt | `TRAKT_CLIENT_ID` from a Trakt Development app, then connect in Settings | Optional; no secret needed |
 | Simkl | `SIMKL_V2_CLIENT_ID`, then connect in Settings; retain V1 ID/secret only for existing V1 connections | Optional; V2 PIN login needs no secret |
 | MDBList | Enter your own key in Settings > Accounts | Optional |
 | Telegram | `NEXT_PUBLIC_TELEGRAM_API_ID` and `NEXT_PUBLIC_TELEGRAM_API_HASH`, then connect your account | Optional |
@@ -90,6 +90,12 @@ configured integrations still contact their respective third-party services.
 own watched/watchlist data when connected, but they do not sync ARVIO profiles,
 IPTV settings, addons or the complete app state. Clearing browser site data
 removes local data. The Docker filesystem is not a backup of browser profiles.
+
+If every device that can reach the server is yours (a Tailscale tailnet, a VPN,
+your home LAN), set `ARVIO_TRUSTED_NETWORK_SYNC=true` and the server keeps one
+shared account like ARVIO Cloud: every browser that opens it gets the same
+profiles, addons, settings, progress and tracker connections, without signing
+in. See [Shared Account on a Trusted Network](docs/SELF-HOSTING.md#shared-account-on-a-trusted-network).
 
 SIMKL V2 access/refresh tokens are the exception to browser-local storage: they
 stay encrypted on the server, linked to a profile-specific HttpOnly cookie.

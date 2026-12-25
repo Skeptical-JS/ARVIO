@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -77,6 +78,8 @@ fun CastDeviceChooserDialog(
     castManager: CastManager,
     canCast: () -> Boolean = { true },
     onDismiss: () -> Unit,
+    // "ARVIO in a browser" on the self-hosted server (remote control); null hides the row.
+    onPlayInBrowser: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val googleTargets = remember { mutableStateListOf<CastTarget.Google>() }
@@ -170,6 +173,46 @@ fun CastDeviceChooserDialog(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            if (onPlayInBrowser != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onDismiss()
+                            onPlayInBrowser()
+                        }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Laptop,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.remote_play_on_browser),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.remote_play_on_browser_detail,
+                                com.arflix.tv.ui.screens.remote.selfHostServerLabel()
+                            ),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
             val all: List<CastTarget> = googleTargets + dlnaTargets
             if (all.isEmpty()) {
                 Text(

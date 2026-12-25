@@ -12,7 +12,7 @@ const same = (actual, expected) => assert.deepEqual(JSON.parse(JSON.stringify(ac
 function setup(initial) {
   let stored = initial;
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': { serializeHomeServerConnectionJson: () => '[]', parseHomeServerConnectionJson: () => [] },
     './iptv': load('lib/iptv.ts', { './http': {}, './storage': storage() }),
     './mediaImages': { tmdbImageUrl: () => '' },

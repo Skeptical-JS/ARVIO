@@ -13,6 +13,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.arflix.tv.R
+import com.arflix.tv.data.selfhost.SelfHostServer
+import com.arflix.tv.data.selfhost.SelfHostServerStore
 import com.arflix.tv.util.AppLogger
 import com.arflix.tv.util.Constants
 import com.arflix.tv.util.AuthEmailValidator
@@ -445,6 +447,16 @@ class AuthRepository @Inject constructor(
             val hasAccessToken = !accessToken.isNullOrBlank()
             val hasRefreshToken = !refreshToken.isNullOrBlank()
 
+            // The self-hosted server, from the same preferences as its session (in case the
+            // blocking read at app start timed out). A server without a session is a half-finished
+            // connect: drop it so sign-in is ARVIO Cloud's again.
+            val selfHostUrl = prefs[SelfHostServerStore.URL_KEY]
+            if (selfHostUrl != null && cachedUserId.isNullOrBlank() && !hasRefreshToken) {
+                clearSelfHostServer()
+            } else {
+                SelfHostServer.set(selfHostUrl)
+            }
+
             if (Constants.USE_NETLIFY_CLOUD_SYNC) {
                 val shouldRefreshNetlifyToken = !hasAccessToken || isJwtExpired(accessToken ?: "")
                 val usableAccessToken = when {
@@ -560,6 +572,7 @@ class AuthRepository @Inject constructor(
      * Sign in with email and password
      */
     suspend fun signIn(email: String, password: String): Result<Unit> {
+        selfHostBlocksCloudAccountFlow()?.let { return it }
         val normalizedEmail = AuthEmailValidator.normalize(email)
         AuthEmailValidator.validate(normalizedEmail, rejectDisposable = false)?.let { messageRes ->
             val message = context.getString(messageRes)
@@ -620,6 +633,7 @@ class AuthRepository @Inject constructor(
      * Sign up with email and password
      */
     suspend fun signUp(email: String, password: String): Result<Unit> {
+        selfHostBlocksCloudAccountFlow()?.let { return it }
         val normalizedEmail = AuthEmailValidator.normalize(email)
         AuthEmailValidator.validate(normalizedEmail)?.let { messageRes ->
             val message = context.getString(messageRes)
@@ -910,8 +924,10 @@ class AuthRepository @Inject constructor(
 
         runCatching { traktRepositoryProvider.get().logout() }
 
-        // Clear ALL local data (auth + settings + user preferences)
+        // Clear ALL local data (auth + settings + user preferences). auth_prefs also holds the
+        // self-hosted server's address, so signing out of a server returns the app to ARVIO Cloud.
         runCatching { context.authDataStore.edit { prefs -> prefs.clear() } }
+        SelfHostServer.set(null)
         runCatching { context.settingsDataStore.edit { prefs -> prefs.clear() } }
 
         // Everything else the account left on this device. Addons especially: a later sign-in
@@ -936,6 +952,194 @@ class AuthRepository @Inject constructor(
 
         _userProfile.value = null
         _authState.value = AuthState.NotAuthenticated
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  SELF-HOSTED ARVIO SERVER
+    // ══════════════════════════════════════════════════════════
+
+    /**
+     * A household session on a self-hosted ARVIO web server ([baseUrl] as
+     * [SelfHostServer.normalize] returns it), not yet in use on this device.
+     */
+    data class SelfHostSession(
+        val baseUrl: String,
+        val accessToken: String,
+        val refreshToken: String
+    )
+
+    /** A connect attempt that failed; the message is shown to the user as is. */
+    class SelfHostConnectException(message: String) : Exception(message)
+
+    /**
+     * Asks the server at [rawUrl] for its household session (POST /api/account/auth-login). The
+     * server needs no credentials: on a trusted network the network is the access control.
+     * Changes nothing on this device.
+     */
+    suspend fun requestSelfHostSession(rawUrl: String): Result<SelfHostSession> {
+        val baseUrl = SelfHostServer.normalize(rawUrl)
+            ?: return Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_invalid_url)))
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("${SelfHostServer.accountApiBaseFor(baseUrl)}/auth-login")
+                    .header("Cache-Control", "no-cache, no-store")
+                    .post(JSONObject().toString().toRequestBody(jsonMediaType))
+                    .build()
+                selfHostHttpClient().newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (response.code == 404) {
+                        throw SelfHostConnectException(context.getString(R.string.selfhost_error_not_enabled))
+                    }
+                    if (!response.isSuccessful) {
+                        throw SelfHostConnectException(context.getString(R.string.selfhost_error_http, response.code))
+                    }
+                    val json = try { JSONObject(body) } catch (e: JSONException) { null }
+                    val accessToken = json?.optString("access_token").orEmpty()
+                    val refreshToken = json?.optString("refresh_token").orEmpty()
+                    // The account id is the token's subject; without one the session cannot be used.
+                    if (accessToken.isBlank() || refreshToken.isBlank() ||
+                        extractUserIdFromAccessToken(accessToken).isNullOrBlank()
+                    ) {
+                        throw SelfHostConnectException(context.getString(R.string.selfhost_error_not_arvio))
+                    }
+                    Result.success(SelfHostSession(baseUrl, accessToken, refreshToken))
+                }
+            } catch (e: SelfHostConnectException) {
+                Result.failure(e)
+            } catch (e: java.io.IOException) {
+                Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_unreachable)))
+            } catch (e: IllegalArgumentException) {
+                // OkHttp rejected the address.
+                Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_invalid_url)))
+            }
+        }
+    }
+
+    /**
+     * The account document the server at [session] holds, or null when it has none yet. Read
+     * with the session's own token, before this device switches to it, so the first-connect
+     * choice can be made while nothing local has changed.
+     */
+    suspend fun loadSelfHostAccountPayload(session: SelfHostSession): Result<String?> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("${SelfHostServer.accountApiBaseFor(session.baseUrl)}/account-sync-pull")
+                    .header("Authorization", "Bearer ${session.accessToken}")
+                    .header("Cache-Control", "no-cache, no-store")
+                    .post(JSONObject().toString().toRequestBody(jsonMediaType))
+                    .build()
+                selfHostHttpClient().newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw SelfHostConnectException(context.getString(R.string.selfhost_error_http, response.code))
+                    }
+                    val json = try { JSONObject(body) } catch (e: JSONException) { null }
+                        ?: throw SelfHostConnectException(context.getString(R.string.selfhost_error_not_arvio))
+                    val payloadValue = json.opt("payload")
+                    val payload = when (payloadValue) {
+                        null, JSONObject.NULL -> null
+                        is JSONObject -> payloadValue.toString()
+                        else -> payloadValue.toString()
+                    }?.takeIf { it.isNotBlank() && it != "null" }
+                    Result.success(payload)
+                }
+            } catch (e: SelfHostConnectException) {
+                Result.failure(e)
+            } catch (e: java.io.IOException) {
+                Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_unreachable)))
+            }
+        }
+    }
+
+    /**
+     * Makes [session]'s server this device's account: sign-in, refresh and account sync use it
+     * from now on (Constants reads [SelfHostServer]). An ARVIO Cloud session, if any, is dropped
+     * from this device only; local profiles, history, addons and settings stay, so the caller can
+     * merge them into the server. Does not sync: the caller decides what the first sync does.
+     */
+    suspend fun activateSelfHostSession(session: SelfHostSession): Result<Unit> {
+        storeSelfHostSession(session).onFailure { return Result.failure(it) }
+        return signInToStoredSelfHostSession(session)
+    }
+
+    /**
+     * First half of [activateSelfHostSession]: stores [session] and points sync at its server, but
+     * does not announce the new account yet. Lets the caller upload this device's data before the
+     * auth-state observers pull from the server (a pull replaces this device's profiles).
+     * Finish with [signInToStoredSelfHostSession], or undo with [abandonSelfHostSession].
+     */
+    suspend fun storeSelfHostSession(session: SelfHostSession): Result<Unit> {
+        // auth_prefs holds only the session (tokens, account id, the Supabase SDK's copy) and the
+        // server address: replace all of it in one write, so the address is never stored without
+        // its session (checkAuthState drops such an address).
+        val userId = extractUserIdFromAccessToken(session.accessToken)
+            ?: return Result.failure(SelfHostConnectException(context.getString(R.string.selfhost_error_not_arvio)))
+        try {
+            context.authDataStore.edit { prefs ->
+                prefs.clear()
+                prefs[SelfHostServerStore.URL_KEY] = session.baseUrl
+                prefs[PrefsKeys.ACCESS_TOKEN] = session.accessToken
+                prefs[PrefsKeys.REFRESH_TOKEN] = session.refreshToken
+                prefs[PrefsKeys.USER_ID] = userId
+                extractUserEmailFromAccessToken(session.accessToken)?.let { prefs[PrefsKeys.USER_EMAIL] = it }
+            }
+        } catch (e: java.io.IOException) {
+            abandonSelfHostSession()
+            return Result.failure(e)
+        }
+        SelfHostServer.set(session.baseUrl)
+        return Result.success(Unit)
+    }
+
+    /** Second half of [activateSelfHostSession]: signs in to the session [storeSelfHostSession] stored. */
+    suspend fun signInToStoredSelfHostSession(session: SelfHostSession): Result<Unit> {
+        val result = signInWithSessionTokens(session.accessToken, session.refreshToken)
+        if (result.isFailure) {
+            abandonSelfHostSession()
+        } else {
+            AppLogger.breadcrumb("Auth", "selfhost_session_active")
+        }
+        return result
+    }
+
+    /**
+     * Undoes a connect that did not finish. The ARVIO Cloud session was already replaced, so this
+     * device ends signed out (its local data stays), never half signed in to the server.
+     */
+    suspend fun abandonSelfHostSession() {
+        runCatching { context.authDataStore.edit { prefs -> prefs.clear() } }
+        SelfHostServer.set(null)
+        _userProfile.value = null
+        _authState.value = AuthState.NotAuthenticated
+    }
+
+    /**
+     * Signs out of the self-hosted server and returns the app to ARVIO Cloud. Same as signing out:
+     * the final state is pushed to the server, then this device's account data is cleared.
+     */
+    suspend fun disconnectSelfHost() {
+        signOut()
+    }
+
+    private suspend fun clearSelfHostServer() {
+        runCatching { context.authDataStore.edit { prefs -> prefs.remove(SelfHostServerStore.URL_KEY) } }
+        SelfHostServer.set(null)
+    }
+
+    /** Short timeouts: a server on the user's own network answers at once or not at all. */
+    private fun selfHostHttpClient(): OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
+    /** Email sign-in and sign-up exist on ARVIO Cloud only. */
+    private fun selfHostBlocksCloudAccountFlow(): Result<Unit>? {
+        if (!SelfHostServer.isActive) return null
+        val message = context.getString(R.string.selfhost_cloud_signin_blocked)
+        _authState.value = AuthState.Error(message)
+        return Result.failure(Exception(message))
     }
 
     /**
@@ -1164,6 +1368,9 @@ class AuthRepository @Inject constructor(
             refreshNetlifyAccessToken(refreshToken)?.let { return it }
             // The backend proxies the same Supabase refresh, so a rejection there is final.
             if (refreshGate.isRejected(refreshToken)) return null
+            // A self-hosted server's refresh token means nothing to ARVIO Cloud's Supabase, and
+            // must never be sent there.
+            if (SelfHostServer.isActive) return null
         }
 
         return try {
@@ -1687,7 +1894,8 @@ class AuthRepository @Inject constructor(
         if (Constants.USE_NETLIFY_CLOUD_SYNC) {
             val netlifyResult = saveAccountSyncPayloadToNetlify(payload)
             if (netlifyResult.isSuccess) {
-                if (com.arflix.tv.BuildConfig.ENABLE_SUPABASE_SYNC_MIRROR) {
+                // Never mirror a self-hosted household's account to ARVIO Cloud's Supabase.
+                if (com.arflix.tv.BuildConfig.ENABLE_SUPABASE_SYNC_MIRROR && !SelfHostServer.isActive) {
                     runCatching { saveAccountSyncPayloadViaRpc(userId, payload) }
                 }
                 return Result.success(Unit)

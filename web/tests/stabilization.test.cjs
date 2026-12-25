@@ -47,7 +47,7 @@ test('Channel snapshot does not wait for guide downloads', async () => {
   assert.equal(xmlRequests, 0);
 });
 test('Failed cloud push cannot poison acknowledged cache; reads are isolated clones', async () => {
-  const m = load('lib/cloud.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true }, './homeserver': {}, './iptv': {}, './mediaImages': {}, './http': { jsonRequest: async (url) => { if (url.endsWith('account-sync-pull')) return { payload: { fixture: 'server' } }; throw new Error('offline'); } } });
+  const m = load('lib/cloud.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true }, './homeserver': {}, './iptv': {}, './mediaImages': {}, './http': { jsonRequest: async (url) => { if (url.endsWith('account-sync-pull')) return { payload: { fixture: 'server' } }; throw new Error('offline'); } } });
   const auth = { session: { userId: 'a', accessToken: 'fake' }, isNetlifySession: true, accessToken: async () => 'fake' };
   await assert.rejects(m.mutateCloudPayload(auth, (root) => { root.fixture = 'unsaved'; }), /offline/);
   assert.equal((await m.pullRawPayload(auth)).fixture, 'server');
@@ -151,7 +151,7 @@ test('A partial tracking write failure is surfaced, not reported as success', as
 
 test('An invalidated in-flight cloud read cannot overwrite a newer snapshot', async () => {
   let resolveOld, calls = 0;
-  const m = load('lib/cloud.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true }, './homeserver': {}, './iptv': {}, './mediaImages': {}, './http': { jsonRequest: async () => { calls++; return calls === 1 ? new Promise((resolve) => { resolveOld = resolve; }) : { payload: { value: 'new' } }; } } });
+  const m = load('lib/cloud.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true }, './homeserver': {}, './iptv': {}, './mediaImages': {}, './http': { jsonRequest: async () => { calls++; return calls === 1 ? new Promise((resolve) => { resolveOld = resolve; }) : { payload: { value: 'new' } }; } } });
   const auth = { session: { userId: 'a', accessToken: 'fake' }, isNetlifySession: true, accessToken: async () => 'fake' };
   const old = m.pullRawPayload(auth);
   await new Promise((resolve) => setImmediate(resolve));

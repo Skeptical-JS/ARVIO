@@ -2,12 +2,14 @@
 import { useTranslation } from "@/lib/i18n";
 import "./profiles.css";
 
-import { Check, ChevronDown, LockKeyhole, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ImagePlus, LockKeyhole, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { avatarCategories, avatarGradient, avatarSrc, colorToCss, customAvatarSrc, profileColors } from "@/lib/profiles";
 import type { Profile } from "@/lib/types";
 import { DEFAULT_KIDS_LEVEL, KIDS_LEVELS, kidsLevelOf, type KidsAgeLevel } from "@/lib/kids";
 import { hashProfilePin, isValidProfilePin } from "@/lib/profilePin";
+import { nextPhotoVersion, profilePhotoFromFile } from "@/lib/profilePhoto";
+import { config } from "@/lib/config";
 
 /** Kids settings saved with the profile; same fields Android writes (Profile.kt). */
 export interface KidsProfileFields {
@@ -25,9 +27,13 @@ export interface ProfileDialogResult extends KidsProfileFields {
   isLocked: boolean;
   avatarImageVersion?: number;
   avatarImageStoragePath?: string | null;
+  /** A photo chosen in this dialog (base64 JPEG), or null when the profile's photo is removed. Absent: unchanged. */
+  avatarImage?: string | null;
 }
 
 const COLOR_NAMES = ["Red", "Green", "Blue", "Orange", "Purple", "Pink", "Teal", "Indigo"];
+const CHOOSE_PHOTO = "Choose photo";
+const CHANGE_PHOTO = "Change photo";
 
 type PinEdit = "keep" | "set" | "remove";
 
@@ -55,7 +61,12 @@ export function ProfileDialog({ mode, initial, avatarImages = {}, error: externa
   const [name, setName] = useState(initial?.name ?? "");
   const [avatarColor, setAvatarColor] = useState(initial?.avatarColor ?? profileColors[0]);
   const [avatarId, setAvatarId] = useState(initial?.avatarId ?? 0);
-  const photo = initial ? customAvatarSrc(initial, avatarImages) : null;
+  // Self-hosted servers have no Android app account to add photos from, so photos are chosen here.
+  const canChoosePhoto = config.selfHosted;
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photo = newPhoto ? `data:image/jpeg;base64,${newPhoto}` : initial ? customAvatarSrc(initial, avatarImages) : null;
   const [usePhoto, setUsePhoto] = useState(Boolean(photo));
   const [kidsOn, setKidsOn] = useState(Boolean(initial?.isKidsProfile));
   const [kidsLevel, setKidsLevel] = useState<KidsAgeLevel>(kidsLevelOf(initial) ?? DEFAULT_KIDS_LEVEL);
@@ -74,17 +85,34 @@ export function ProfileDialog({ mode, initial, avatarImages = {}, error: externa
   const nameInput = useRef<HTMLInputElement>(null);
   const shownError = error ?? externalError ?? null;
 
+  const choosePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPreparingPhoto(true);
+    setError(null);
+    try {
+      setNewPhoto(await profilePhotoFromFile(file));
+      setUsePhoto(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open that image.");
+    } finally {
+      setPreparingPhoto(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  };
+
   const confirm = async () => {
-    if (saving || !name.trim() || pinMissing) return;
+    if (saving || preparingPhoto || !name.trim() || pinMissing) return;
     setSaving(true);
     setError(null);
     try {
       const pins = await resolveProfilePins(initial, { lock, lockPin, kidsOn, parentEdit, parentPin });
       const droppedPhoto = Boolean(initial?.avatarImageVersion) && !usePhoto;
+      const choseNewPhoto = usePhoto && Boolean(newPhoto);
       await onConfirm({
         name: name.trim() || "Profile", avatarColor, avatarId: usePhoto ? 0 : avatarId,
         isKidsProfile: kidsOn, kidsAgeLevel: kidsOn ? kidsLevel : null, ...pins,
-        ...(droppedPhoto ? { avatarImageVersion: 0, avatarImageStoragePath: null } : {})
+        ...(droppedPhoto ? { avatarImageVersion: 0, avatarImageStoragePath: null, avatarImage: null } : {}),
+        ...(choseNewPhoto ? { avatarImageVersion: nextPhotoVersion(initial?.avatarImageVersion), avatarImageStoragePath: null, avatarImage: newPhoto } : {})
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save this profile.");
@@ -129,11 +157,17 @@ export function ProfileDialog({ mode, initial, avatarImages = {}, error: externa
         <div className="profile-dialog-body">
           <div className="profile-dialog-preview">
             <div className="avatar-tile lg">{preview}</div>
-            {photo && <div className="profile-photo-actions">
-              {usePhoto
+            {(photo || canChoosePhoto) && <div className="profile-photo-actions">
+              {canChoosePhoto && <>
+                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(event) => void choosePhoto(event.target.files?.[0])} />
+                <button type="button" className="secondary text-button" disabled={preparingPhoto} onClick={() => photoInput.current?.click()}>
+                  <ImagePlus size={16} aria-hidden="true" /> {translateUi(photo && usePhoto ? CHANGE_PHOTO : CHOOSE_PHOTO)}
+                </button>
+              </>}
+              {photo && (usePhoto
                 ? <button type="button" className="secondary text-button" onClick={() => setUsePhoto(false)}>{translateUi("Remove photo")}</button>
-                : <button type="button" className="secondary text-button" onClick={() => setUsePhoto(true)}>{translateUi("Use synced photo")}</button>}
-              <small>{translateUi("Photos are added in the Android app.")}</small>
+                : <button type="button" className="secondary text-button" onClick={() => setUsePhoto(true)}>{translateUi("Use synced photo")}</button>)}
+              {!canChoosePhoto && <small>{translateUi("Photos are added in the Android app.")}</small>}
             </div>}
           </div>
 

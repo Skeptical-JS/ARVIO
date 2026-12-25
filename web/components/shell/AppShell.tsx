@@ -79,6 +79,8 @@ const SettingsScreen = memo(dynamic(() => import("@/components/settings/Settings
 const DetailsDrawer = memo(dynamic(() => loadDetails().then((m) => m.DetailsDrawer), { ssr: false, loading: () => <ScreenLoading /> }));
 const LoginScreen = memo(dynamic(() => import("@/components/login/LoginScreen").then((m) => m.LoginScreen), { ssr: false, loading: () => <ScreenLoading /> }));
 const PlayerOverlay = memo(dynamic(() => loadPlayer().then((m) => m.PlayerOverlay), { ssr: false, loading: () => <PlayerLoading /> }));
+// Self-hosted only: phones on the server's shared account control this tab (lib/remote).
+const RemoteReceiverHost = memo(dynamic(() => import("./RemoteReceiverHost").then((m) => m.RemoteReceiverHost), { ssr: false }));
 
 /**
  * Preload the playback stack (player chunk, hls.js, mediabunny) — but only
@@ -238,6 +240,7 @@ export function AppShell() {
   return (
     <EntitlementGate>
     <PaidPlayerWarmup active={Boolean(selected) || Boolean(activeStream)} />
+    {config.selfHosted && <RemoteReceiverHost />}
     {view === "app" && <DetailsPrefetch />}
     {view === "profiles" ? <ScreenBoundary screen="profiles"><ProfileSelectionScreen /></ScreenBoundary> :
     <main

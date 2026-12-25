@@ -135,6 +135,10 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
             }
         }
         com.arflix.tv.network.initializeNetworkPlatform(this)
+        // The self-hosted ARVIO server this install syncs with, if any: Constants builds the
+        // sign-in and account sync URLs from it, so it must be known before Hilt creates the
+        // repositories that use them.
+        if (!crashProcess) com.arflix.tv.data.selfhost.SelfHostServerStore.loadAtStartup(this)
         super.onCreate()
         instance = this
         if (crashProcess) return

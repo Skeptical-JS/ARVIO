@@ -18,6 +18,12 @@ export const config = {
   netlifyBackendUrl: selfHosted ? "" : process.env.NEXT_PUBLIC_NETLIFY_BACKEND_URL ?? process.env.NETLIFY_BACKEND_URL ?? "https://auth.arvio.tv/.netlify/functions",
   // Next can evaluate client modules before beforeInteractive scripts execute.
   // Read bootstrap values when used, never freeze an empty module-load snapshot.
+  // Where account sync (auth-login, account-sync-*) is served. A self-hosted
+  // server provides it itself when ARVIO_TRUSTED_NETWORK_SYNC is on.
+  get accountBackendUrl() {
+    if (!selfHosted) return this.netlifyBackendUrl;
+    return browserSelfhostRuntimeConfig()?.accountSync ? `${window.location.origin}/api/account` : "";
+  },
   get resolverUrl() { return browserSelfhostRuntimeConfig()?.resolverUrl ?? envValue(process.env.NEXT_PUBLIC_ARVIO_RESOLVER_URL, ""); },
   get traktClientId() { return browserSelfhostRuntimeConfig()?.traktClientId ?? process.env.NEXT_PUBLIC_TRAKT_CLIENT_ID ?? ""; },
   // OAuth secrets belong only on the server, never in the browser bundle.
@@ -92,6 +98,16 @@ export function hasSupabaseConfig() {
 
 export function hasNetlifyBackendUrl() {
   return config.netlifyBackendUrl.startsWith("https://");
+}
+
+/** Account sync is available: ARVIO Cloud, or this self-hosted server's shared account. */
+export function hasAccountBackend() {
+  return config.selfHosted ? Boolean(config.accountBackendUrl) : hasNetlifyBackendUrl();
+}
+
+/** A self-hosted server that shares one account with every device on its trusted network. */
+export function selfhostAccountSync() {
+  return config.selfHosted && Boolean(config.accountBackendUrl);
 }
 
 export function hasNetlifyBackendConfig() {

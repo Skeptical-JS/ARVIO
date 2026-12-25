@@ -57,7 +57,7 @@ function fakeBackend(options = {}) {
 function client(backend, disk = storage(), globals = {}) {
   const cloud = load('lib/cloud.ts', {
     './storage': disk,
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {},
     './http': backend.http
   }, globals);

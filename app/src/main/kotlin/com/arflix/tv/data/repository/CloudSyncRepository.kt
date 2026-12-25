@@ -349,6 +349,78 @@ class CloudSyncRepository @Inject constructor(
         return isPushDirty || latestLocalDirtyAt > 0L || storedDirtyAt > 0L
     }
 
+    /**
+     * Forgets that local changes are waiting to be uploaded, before this device takes another
+     * account's data as its own (first connect to a self-hosted server, "Use the server's data"):
+     * otherwise the next pull would upload them into that account first.
+     */
+    suspend fun discardPendingLocalChanges() {
+        clearStaleLocalDirtyBeforeRemoteRestore()
+    }
+
+    /**
+     * Before this device's first upload to a self-hosted server that already has an account
+     * document ([remotePayload]): takes in that document's watch history for the profiles both
+     * have, so the upload, which replaces those lists, loses nothing. Continue Watching keeps the
+     * newer row per title; watched marks are combined. Profiles only the server has are left
+     * alone: the upload keeps them and their data (ProfileListMerge).
+     */
+    suspend fun foldRemoteWatchHistoryIntoLocal(remotePayload: String) = withContext(Dispatchers.IO) {
+        val profileIds = profileRepository.getProfiles().map { it.id }.toSet()
+        val fold = com.arflix.tv.data.selfhost.SelfHostFirstConnect.historyToFold(remotePayload, profileIds)
+        if (fold.isEmpty) return@withContext
+
+        if (fold.continueWatching.isNotEmpty()) {
+            val type = TypeToken.getParameterized(List::class.java, ContinueWatchingItem::class.java).type
+            val rows = fold.continueWatching.mapNotNull { (profileId, json) ->
+                val items = try {
+                    gson.fromJson<List<ContinueWatchingItem>>(json, type)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
+                items?.takeIf { it.isNotEmpty() }?.let { profileId to it }
+            }.toMap()
+            if (rows.isNotEmpty()) traktRepository.mergeLocalContinueWatchingForProfiles(rows)
+        }
+        if (fold.watchedMovies.isNotEmpty()) {
+            val local = traktRepository.exportLocalWatchedMoviesForProfiles(fold.watchedMovies.keys.toList())
+            traktRepository.importLocalWatchedMoviesForProfiles(
+                com.arflix.tv.data.selfhost.SelfHostFirstConnect.union(local, fold.watchedMovies)
+            )
+        }
+        if (fold.watchedEpisodes.isNotEmpty()) {
+            val local = traktRepository.exportLocalWatchedEpisodesForProfiles(fold.watchedEpisodes.keys.toList())
+            traktRepository.importLocalWatchedEpisodesForProfiles(
+                com.arflix.tv.data.selfhost.SelfHostFirstConnect.union(local, fold.watchedEpisodes)
+            )
+        }
+        traktRepository.clearAllProfileCaches()
+        watchHistoryRepository.clearProfileCaches()
+        markLocalStateDirtyNow()
+    }
+
+    /**
+     * Uploads this device's snapshot (merged into the account's, as [pushLocalSnapshotToCloud]
+     * does) and runs [then] with the result before the sync lock is released. A pull started in
+     * the meantime (auth-state observers pull as soon as an account signs in, and a pull replaces
+     * this device's profiles with the account's) waits until [then] has signed in, or undone the
+     * connect after a failed upload.
+     */
+    suspend fun <T> pushLocalSnapshotThen(timeoutMs: Long, then: suspend (Result<Unit>) -> T): T =
+        cloudSyncMutex.withLock {
+            forgetOperationRemotePayload()
+            val pushed = try {
+                kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                    pushToCloudLocked(force = true, allowRemoteRestoreBeforePush = false)
+                } ?: Result.failure(java.io.IOException("Upload timed out"))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Result.failure(e)
+            }
+            then(pushed)
+        }
+
     private suspend fun markCloudPayloadApplied(payload: String, payloadHash: Int) {
         val cloudUpdatedAt = try { JSONObject(payload).optLong("updatedAt", 0L) } catch (e: Exception) { 0L }
         context.settingsDataStore.edit { prefs ->

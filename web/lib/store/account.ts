@@ -1,11 +1,13 @@
 // App store (lib/store.tsx): Sign-in / sign-out and the ARVIO auth portal callback (#access_token=...).
 import { useCallback, useEffect } from "react";
 import { SESSION_KEY, decodeJwtPayload } from "../auth";
-import { config } from "../config";
+import { config, selfhostAccountSync } from "../config";
+import { pullCloudProfiles, pullCloudRevision, saveCloudAddons, saveCloudProfiles, saveCloudSettings } from "../cloud";
+import { loadLocalAddons } from "../addons";
 import { loadStored, saveStored } from "../storage";
-import type { Profile } from "../types";
+import type { AuthSession, Profile } from "../types";
 import { authClient } from "./clients";
-import { ACTIVE_PROFILE_KEY, PROFILES_KEY, resetDifferentAccount } from "./profiles";
+import { ACTIVE_PROFILE_KEY, PROFILES_KEY, PROFILES_OWNER_KEY, resetDifferentAccount } from "./profiles";
 import type { StoreCore } from "./core";
 import type { useRefreshData } from "./refresh";
 
@@ -64,6 +66,70 @@ export function useAuthCallback(store: StoreCore) {
     }
   }, [settings.skipProfileSelection]);
   return {  };
+}
+
+let sharedAccountConnect: Promise<AuthSession> | null = null;
+
+/**
+ * The first browser to join a server's shared account brings what it already
+ * has: when the account holds no profiles yet and this browser's data was never
+ * tied to an account, its profiles, settings and addons become the account's.
+ * Every later browser takes the account's data instead, like signing in to ARVIO Cloud.
+ */
+async function adoptBrowserData(store: StoreCore, session: AuthSession) {
+  const owner = (loadStored<string | null>(PROFILES_OWNER_KEY, null) ?? "").trim();
+  const profiles = loadStored<Profile[]>(PROFILES_KEY, []);
+  if (owner || !profiles.length) return;
+  const remote = await pullCloudProfiles(authClient);
+  if (remote.profiles.length) return;
+  const activeId = loadStored<string | null>(ACTIVE_PROFILE_KEY, null) ?? profiles[0].id;
+  saveStored(PROFILES_OWNER_KEY, session.email.trim().toLowerCase());
+  await saveCloudProfiles(authClient, profiles, activeId);
+  await saveCloudSettings(authClient, store.personalSettingsRef.current, [], activeId, profiles, null).catch(() => undefined);
+  const addons = loadLocalAddons();
+  if (addons.length) await saveCloudAddons(authClient, addons, activeId).catch(() => undefined);
+}
+
+/**
+ * A self-hosted server with ARVIO_TRUSTED_NETWORK_SYNC shares one account with
+ * every browser that opens it: join it without a sign-in, so profiles, addons,
+ * settings, tracker connections and progress follow you between devices.
+ */
+export function useSelfhostSharedAccount(store: StoreCore) {
+  const { setAuth, setCloudProfilesHydrated } = store;
+  useEffect(() => {
+    if (!config.selfHosted) return;
+    if (!selfhostAccountSync()) {
+      // The server stopped sharing its account: carry on with this browser's own copy.
+      if (authClient.session) {
+        authClient.signOut();
+        setAuth(null);
+        setCloudProfilesHydrated(true);
+      }
+      return;
+    }
+    const connect = () => {
+      sharedAccountConnect ??= authClient.connectSharedAccount().finally(() => { sharedAccountConnect = null; });
+      void sharedAccountConnect
+        .then(async (session) => {
+          await adoptBrowserData(store, session).catch((error) => console.warn("Could not copy this browser's profiles to the server", error));
+          resetDifferentAccount(store, session.email);
+          setCloudProfilesHydrated(false);
+          setAuth(session);
+        })
+        .catch((error) => console.warn("Could not join this server's shared account", error));
+    };
+    if (!authClient.session) { connect(); return; }
+    // The server no longer accepts this browser's session (its account
+    // identity was reset): rejoin, keeping the cached profiles of the same account.
+    const session = authClient.session;
+    void pullCloudRevision(authClient).catch((error) => {
+      if ((error as { status?: number } | null)?.status !== 401 || authClient.session !== session) return;
+      authClient.session = null;
+      connect();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }
 
 export function useAccountActions(store: StoreCore & Pick<ReturnType<typeof useRefreshData>, "refreshData">) {

@@ -9,7 +9,7 @@ import { AppStoreContext, useAppStoreHandle } from "./store/context";
 import { useStoreCore } from "./store/core";
 import { useRefreshData, useRefreshTriggers } from "./store/refresh";
 import { emptyIptv, useIptvState } from "./store/iptv";
-import { useAccountActions, useAuthCallback } from "./store/account";
+import { useAccountActions, useAuthCallback, useSelfhostSharedAccount } from "./store/account";
 import { useSettingsAutosave, useUpdateSettings } from "./store/settingsSync";
 import { useProfileActions, useProfileSync } from "./store/profiles";
 import { useLibraryActions, useWatchState } from "./store/library";
@@ -66,6 +66,7 @@ export function AppProvider({
   const { refreshData } = useRefreshData(core);
   const { refreshIptv, favoriteTvChannels, loadIptvGuide } = useIptvState(core);
   useAuthCallback(core);
+  useSelfhostSharedAccount(core);
   useRefreshTriggers({ ...core, refreshData });
   useSettingsAutosave(core);
   useProfileSync({ ...core, refreshData });
@@ -81,7 +82,7 @@ export function AppProvider({
     updateTrackingPreferences, loadTraktLists, loadTraktListItems, loadTrackerLibrary
   } = useTrackingActions({ ...core, refreshData });
   const {
-    selectProfile, createProfile, updateProfileAction, deleteProfileAction, switchProfile, goToLogin, backToProfiles
+    selectProfile, createProfile, updateProfileAction, deleteProfileAction, setProfilePhoto, switchProfile, goToLogin, backToProfiles
   } = useProfileActions({ ...core, refreshData });
   const { activeContextMenu, openContextMenu, closeContextMenu } = useContextMenu();
   const { toggleWatchlist, toggleWatched, removeFromContinueWatching } = useLibraryActions({ ...core, isWatched, markWatchedLocally });
@@ -104,6 +105,7 @@ export function AppProvider({
     createProfile,
     updateProfile: updateProfileAction,
     deleteProfile: deleteProfileAction,
+    setProfilePhoto,
     switchProfile,
     goToLogin,
     backToProfiles,
@@ -188,7 +190,7 @@ export function AppProvider({
     closeContextMenu
   }), [
     view, cloudProfilesHydrated, cloudLoginRequired, managedStatus, profiles, activeProfile, activeProfileId, avatarImages, manageMode,
-    selectProfile, createProfile, updateProfileAction, deleteProfileAction, switchProfile, goToLogin, backToProfiles,
+    selectProfile, createProfile, updateProfileAction, deleteProfileAction, setProfilePhoto, switchProfile, goToLogin, backToProfiles,
     section, categories, catalogConfigs, loadCatalogRow, homeServerRows, continueWatching, watchlist, isWatched, selected, streams, selectedEpisode, loadEpisodeStreams, advanceEpisode, prefetchNextEpisode, activeStream, activeChannel,
     addons, addonsReady, iptvSnapshot, query, results, searchState, settingsSyncState, settings, auth, traktConnected, mdblistConnected, simklConnected, trackingPreferences, deviceCode, simklDeviceCode, mdblistDeviceCode, busy, toast,
     updateSettings, refreshData, openDetails, closeDetails, playStream, playTrailer, playChannel, recordChannelPlayback, playCatchup, closePlayer,

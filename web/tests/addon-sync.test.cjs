@@ -7,7 +7,7 @@ const auth = { session: { userId: 'account', accessToken: 'test' }, isNetlifySes
 async function save(root, list, options = {}) {
   let pushed;
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {},
     './http': { jsonRequest: async (_url, request) => {
       if (request?.method === 'POST') { pushed = JSON.parse(request.body).payload; return { accepted: true }; }
@@ -110,7 +110,7 @@ test('older client addon push preserves configured URL, omitted delegation field
   let pushed;
   let pulled;
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': {}, './iptv': {}, './mediaImages': {},
     './http': { jsonRequest: async (_url, request) => {
       if (request?.method === 'POST') { pushed = JSON.parse(request.body).payload; return { accepted: true }; }

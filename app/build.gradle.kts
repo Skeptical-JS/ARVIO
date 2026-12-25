@@ -56,6 +56,9 @@ val downloadSherpaOnnx = tasks.register("downloadSherpaOnnx") {
 
 val discordSdkAar = layout.projectDirectory.file("libs/discord_partner_sdk.aar").asFile
 val hasDiscordSdk = discordSdkAar.isFile
+// Personal fork build with offline downloads (-PofflineFork=true): installs next to the official
+// app as com.arvio.tv.beta, never self-updates to the official APK, and sends no crash reports.
+val offlineFork = providers.gradleProperty("offlineFork").orNull == "true"
 val includeX86Abis = providers.gradleProperty("includeX86Abis")
     .orNull
     ?.toBooleanStrictOrNull() == true
@@ -175,16 +178,23 @@ android {
             buildConfigField("Boolean", "YOUTUBE_SEARCH_AVAILABLE", "false")
             // No data-sync foreground service on Play (needs a Play Console declaration).
             buildConfigField("Boolean", "RECORDING_FOREGROUND_SERVICE", "false")
+            // Saving add-on sources to the device is limited to the GitHub APK.
+            buildConfigField("Boolean", "OFFLINE_DOWNLOADS_ENABLED", "false")
         }
         create("sideload") {
             dimension = "distribution"
-            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", "true")
+            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", (!offlineFork).toString())
+            if (offlineFork) {
+                applicationIdSuffix = ".beta"
+                versionNameSuffix = "-offline"
+            }
             buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "true")
             buildConfigField("Boolean", "AUDIO_SYNC_AVAILABLE", "true")
             buildConfigField("Boolean", "YOUTUBE_SEARCH_AVAILABLE", "true")
             buildConfigField("Boolean", "RECORDING_FOREGROUND_SERVICE", "true")
             // Sideload keeps the original keep-everything R8 rules; Play optimizes app code.
             proguardFile("proguard-sideload-keep.pro")
+            buildConfigField("Boolean", "OFFLINE_DOWNLOADS_ENABLED", "true")
         }
     }
 
@@ -232,9 +242,10 @@ android {
             renderscriptOptimLevel = 3
 
             // Build config fields for release
-            buildConfigField("Boolean", "ENABLE_CRASH_REPORTING", "true")
+            buildConfigField("Boolean", "ENABLE_CRASH_REPORTING", (!offlineFork).toString())
             configure<CrashlyticsExtension> {
-                nativeSymbolUploadEnabled = true
+                nativeSymbolUploadEnabled = !offlineFork
+                mappingFileUploadEnabled = !offlineFork
             }
         }
 
@@ -639,6 +650,8 @@ fun escapeBuildConfigString(value: String): String =
 
 val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") {
     doLast {
+        // A personal fork build is not an official build: Trakt and Telegram keys are optional.
+        if (offlineFork) return@doLast
         val appAnonKey = localSecretValue("APP_ANON_KEY").ifBlank { localSecretValue("SUPABASE_ANON_KEY") }
         val supabaseUrl = localSecretValue("SUPABASE_URL")
         val traktClientId = localSecretValue("TRAKT_CLIENT_ID")

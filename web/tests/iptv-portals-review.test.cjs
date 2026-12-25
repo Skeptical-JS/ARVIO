@@ -10,7 +10,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 const portals = load('lib/stalkerPortals.ts');
 
 const cloud = load('lib/cloud.ts', {
-  './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+  './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
   './homeserver': { serializeHomeServerConnectionJson: () => '', parseHomeServerConnectionJson: () => [] },
   './iptv': load('lib/iptv.ts', { './http': {}, './storage': storage() }), './mediaImages': {}, './http': {},
 });

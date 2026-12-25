@@ -36,7 +36,7 @@ exclude it. Compose injects its values at runtime.
 ### Keys
 
 1. **TMDB:** request your own API key in [TMDB API settings](https://www.themoviedb.org/settings/api). Put the **API key (v3 auth)** in `TMDB_API_KEY`. Do not paste the longer read-access bearer token. This supplies built-in catalogs and metadata; it does not supply video.
-2. **Trakt:** register an application under [Trakt API applications](https://trakt.tv/oauth/applications). Configure your public client ID and server-only client secret. ARVIO uses the device-code flow; connect it under Settings > Accounts after building. Follow Trakt's application requirements and usage limits.
+2. **Trakt:** create an app under [Trakt Developer > My Apps](https://developer.trakt.tv/apps) (requires a verified GitHub account). A **Development** app is enough for personal use: you and up to 16 invited people can sign in, and it does not need Production access. Put its Client ID in `TRAKT_CLIENT_ID`. New Trakt apps no longer receive a Client Secret, and ARVIO does not need one: leave `TRAKT_CLIENT_SECRET` empty unless an older app already has one. ARVIO uses the device-code flow; connect each device under Settings > Accounts after restarting. Follow Trakt's application requirements and usage limits.
 3. **SIMKL:** register a new AUTH V2 app in [SIMKL developer settings](https://simkl.com/settings/developer/) using the public mobile/desktop/browser type. Set `SIMKL_V2_CLIENT_ID`; new PIN connections use PKCE and need no client secret. Keep `SIMKL_CLIENT_ID` only for existing V1 connections during migration. Custom-list contents require SIMKL PRO/VIP; ARVIO Premium does not provide that entitlement.
 4. **MDBList:** paste your personal key in the app's Accounts settings, not a public environment variable.
 5. **Telegram:** obtain application credentials at [my.telegram.org](https://my.telegram.org). The browser client embeds the application ID/hash. Never substitute a bot token, account password, one-time code or session string; account authorization happens separately in the app.
@@ -57,7 +57,7 @@ without preventing the basic setup.
 - Independent installations load optional public application configuration from a same-origin `/api/selfhost-config` script before the app starts. **Restart/recreate the server/container** after changing `TRAKT_CLIENT_ID`, `SIMKL_V2_CLIENT_ID`, the legacy `SIMKL_CLIENT_ID`, Telegram application credentials or your resolver URL; no image rebuild is required. The response is marked `private, no-store` and never exports TMDB keys, OAuth secrets, ARVIO Cloud credentials or account sessions. If blocked, optional integrations stay disabled rather than borrowing hosted credentials.
 - Docker/Unraid supports canonical runtime names `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `ARVIO_RESOLVER_URL`. Existing `NEXT_PUBLIC_TELEGRAM_API_ID`, `NEXT_PUBLIC_TELEGRAM_API_HASH` and `NEXT_PUBLIC_ARVIO_RESOLVER_URL` aliases still work. Canonical runtime names take precedence. Telegram requires the application ID (positive integer) and the 32-character hexadecimal application hash together.
 - A resolver URL is public application configuration: use HTTPS (or HTTP on `localhost`), without embedded credentials, query parameters or a fragment. Only use your own compatible resolver. This setting does not enable unrestricted relay/transcoding.
-- `TMDB_API_KEY`, `TRAKT_CLIENT_SECRET` and `SIMKL_CLIENT_SECRET` stay server-side. Restart/recreate the server after changing them. Never prefix these with `NEXT_PUBLIC_`.
+- `TMDB_API_KEY`, `TRAKT_CLIENT_SECRET` (optional, legacy) and `SIMKL_CLIENT_SECRET` stay server-side. Restart/recreate the server after changing them. Never prefix these with `NEXT_PUBLIC_`.
 - For tracker IDs, either canonical `TRAKT_CLIENT_ID` / `SIMKL_V2_CLIENT_ID` / legacy `SIMKL_CLIENT_ID` or their `NEXT_PUBLIC_` aliases work; prefer the canonical names in the provided template. Docker does not accept credential build arguments.
 - The self-host Docker image always builds in independent mode. Do not use it for the official paid deployment.
 
@@ -77,19 +77,58 @@ membership gate. It does not alter access rights on `web.arvio.tv`.
 Open `http://localhost:3000` and select/create a local profile. Add your home
 servers, playlists or addons in Settings. Connect trackers if desired.
 
-Profiles, settings, library state and tokens are stored in the browser's site
-storage. This is **not** a central multi-user account server. Each browser/device
-has its own data; clearing site data or changing the hostname/port creates an
-empty local installation. Rebuilding the same origin does not intentionally
+By default, profiles, settings, library state and tokens are stored in the
+browser's site storage. Each browser/device has its own data; clearing site data
+or changing the hostname/port creates an empty local installation. Rebuilding the same origin does not intentionally
 clear it. Preserve your `.env.local` and browser profile securely when backing up.
 A Docker volume does not back up browser-local state.
 
 Trakt and Simkl can synchronize the watched/watchlist information their APIs
 support. Configure the read and write switches in Settings; both can receive
 playback updates independently. They do not synchronize ARVIO profiles, addons,
-IPTV favorites or all application preferences. Independently self-hosted ARVIO
-Cloud is a separate backend deployment/migration project, not part of this
-single-container setup. There is no silent fallback to the official service.
+IPTV favorites or all application preferences. For that, turn on the shared
+server account below. There is no silent fallback to the official service.
+
+### Shared Account on a Trusted Network
+
+If every device that can reach your server is yours (for example, all of them
+are on your Tailscale tailnet), the server can keep **one account that every
+device shares**, the way ARVIO Cloud does. Set this in `.env.local` and
+restart/recreate the server:
+
+```sh
+ARVIO_TRUSTED_NETWORK_SYNC=true
+```
+
+Any browser that opens the server then joins that account automatically, with
+no sign-in, and gets the same profiles, addons, settings, Continue Watching
+progress, watchlist changes, IPTV setup and Trakt/Simkl/MDBList connections.
+Changes from one device appear on the others the next time they open ARVIO or
+return to it (Settings > Account > Sync now pulls them straight away).
+
+- **The first browser to connect brings its data.** If the shared account is still empty and that browser has its own profiles, they (with that browser's settings and addons) become the account's. Every later browser takes the account's data instead and its own local profiles are replaced, exactly as when signing in to ARVIO Cloud. Open the server first on the device with the setup you want to keep.
+- **The network is the access control.** There is no password: anyone who can load the page gets the account, including tracker tokens, debrid keys and playlist logins. Only enable this on a private network such as a tailnet, a WireGuard VPN or your home LAN, or behind a reverse proxy that requires sign-in. Never publish it to the internet.
+- **Where the data lives.** Source installs keep it in `.data/account-sync` (override with `ACCOUNT_SYNC_DIR`); Compose mounts the `account-sync` volume there. The server also keeps a copy of the account per day for the last 7 days in `backups/`. Back the directory up; deleting `identity.json` signs every device out of the account, and they rejoin it on their next visit.
+- **Per-device connections.** As on ARVIO Cloud, WeTrakr and Simkl V2 PIN sessions and Telegram sign-ins stay per browser.
+- Turning the setting off again returns each browser to its own local copy of the data it last had.
+
+### Remote Control from the Android App
+
+With the shared account on (`ARVIO_TRUSTED_NETWORK_SYNC=true`), the ARVIO
+Android app can act as a remote for any browser tab that has this server open:
+play, pause, seek, volume, subtitles and audio, and **Play on** to send a film
+or episode picked on the phone to that tab. The phone and the browser never
+connect to each other; both talk to this server, so both must reach it (a
+tailnet is the simplest way). See [REMOTE-CONTROL.md](REMOTE-CONTROL.md) for
+the protocol.
+
+The browser tab and the phone each keep a long-lived event stream open on
+`/api/remote/events` and `/api/remote/watch`. A reverse proxy in front of the
+server must pass these through without buffering or compressing them (the
+server already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`)
+and must not cut idle connections in under a minute; the server sends a ping
+every 15 seconds. Devices are kept in the server's memory only, so after a
+restart tabs reconnect on their own and appear again.
 
 The current Watchlist action requires a connected Trakt, Simkl or MDBList
 account. Home-server libraries and local playback progress do not require an
@@ -139,7 +178,7 @@ docker compose --env-file .env.local logs --tail=100 arvio
 - **Empty built-in catalogs:** run the checker and verify your TMDB v3 key. Inspect `/api/tmdb/*` responses for a provider error. Other integrations do not replace the TMDB key.
 - **Tracker not configured:** add your own client credentials and restart/recreate the server. Check that your reverse proxy permits `/api/selfhost-config` on the same origin and does not cache it. Reconnect the tracker if you changed its application/client ID.
 - **LAN server blocked:** review the trusted-network instructions above. Do not disable safeguards on a public instance.
-- **New browser has no profiles:** expected in local mode; it is not cross-device Cloud sync.
+- **New browser has no profiles:** expected in local mode. Turn on `ARVIO_TRUSTED_NETWORK_SYNC` (see Shared Account on a Trusted Network) to share one account between your devices. If it is on, check that the browser opens the same address and that your reverse proxy forwards `/api/account/*` and `/api/selfhost-config` without caching them.
 - **Black picture or unsupported source:** consult the source compatibility warning. Self-hosting does not add missing hardware decoders or universally support Dolby Vision/DRM.
 
 Before sharing logs, remove API keys, account tokens, playlist passwords and

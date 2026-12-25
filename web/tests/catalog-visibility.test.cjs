@@ -67,7 +67,7 @@ const auth = { session: { userId: 'test-account', accessToken: 'fixture' }, isNe
 function cloudFixture(initial) {
   let remote = structuredClone(initial);
   const cloud = load('lib/cloud.ts', {
-    './config': { config: { netlifyBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true },
+    './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' }, hasNetlifyBackendUrl: () => true, hasAccountBackend: () => true },
     './homeserver': { serializeHomeServerConnectionJson: () => '[]', parseHomeServerConnectionJson: () => [] },
     './iptv': load('lib/iptv.ts', { './storage': storage(), './http': {} }), './mediaImages': {},
     './http': { jsonRequest: async (_url, init) => {

@@ -80,7 +80,9 @@ class AppUsageAnalyticsRepository @Inject constructor(
                 .put("distribution", if (BuildConfig.SELF_UPDATE_ENABLED) "sideload" else "play")
                 .put("metadata", metadata)
 
-            if (Constants.USE_NETLIFY_CLOUD_SYNC) {
+            // A self-hosted server's household account is not an ARVIO Cloud account: the event
+            // still goes to ARVIO Cloud, but without that account's id or address.
+            if (Constants.USE_NETLIFY_CLOUD_SYNC && !com.arflix.tv.data.selfhost.SelfHostServer.isActive) {
                 authRepository.getCurrentUserIdForSync()?.takeIf { it.isNotBlank() }?.let { userId ->
                     payload.put("user_id", userId)
                 }

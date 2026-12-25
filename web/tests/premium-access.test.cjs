@@ -33,7 +33,7 @@ test('expired, corrupt and long subscription deadlines cannot overflow timers', 
   assert.equal(policy.entitlementCheckDelay(null, now), null);
 });
 function entitlement(disk, request) {
-  return load('lib/entitlement.ts', { './storage': disk, './entitlementPolicy': policy, './config': { config: { netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: request, HttpError: class extends Error {} }, './regionalPricing': { REGIONAL_YEARLY_URL: '', regionalYearly: () => false } });
+  return load('lib/entitlement.ts', { './storage': disk, './entitlementPolicy': policy, './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: request, HttpError: class extends Error {} }, './regionalPricing': { REGIONAL_YEARLY_URL: '', regionalYearly: () => false } });
 }
 test('cached trials cannot grant access even before their original expiry', () => {
   const disk = storage();
@@ -53,7 +53,7 @@ test('late entitlement response cannot populate the next account cache', async (
 test('funnel session deduplication is isolated to each account', async () => {
   const values = new Map(); let requests = 0;
   const store = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
-  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } }, { window: { sessionStorage: store, localStorage: store, location: { search: '' } }, document: { referrer: '' } });
+  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } }, { window: { sessionStorage: store, localStorage: store, location: { search: '' } }, document: { referrer: '' } });
   const auth = { session: { userId: 'a' }, accessToken: async () => 'fixture' };
   await m.trackPremiumEvent(auth, 'paywall_view', {}, true);
   await m.trackPremiumEvent(auth, 'paywall_view', {}, true);
@@ -65,7 +65,7 @@ test('blocked browser storage cannot break playback analytics or its caller', as
   let requests = 0;
   const browser = { location: { search: '' } };
   for (const key of ['localStorage', 'sessionStorage']) Object.defineProperty(browser, key, { get() { throw Error('Storage blocked'); } });
-  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } }, { window: browser, document: { referrer: '' } });
+  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } }, { window: browser, document: { referrer: '' } });
   const auth = { session: { userId: 'a' }, accessToken: async () => 'fixture' };
   assert.equal(await m.trackPremiumEvent(auth, 'download_handoff', {}, true), true);
   assert.equal(requests, 1);
@@ -73,7 +73,7 @@ test('blocked browser storage cannot break playback analytics or its caller', as
 
 test('simultaneous session events coalesce without delaying playback', async () => {
   let requests = 0;
-  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } });
+  const m = load('lib/premiumAnalytics.ts', { './config': { config: { netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; } } });
   const auth = { session: { userId: 'a' }, accessToken: async () => 'fixture' };
   await Promise.all([m.trackPremiumEvent(auth, 'download_handoff', {}, true), m.trackPremiumEvent(auth, 'download_handoff', {}, true)]);
   assert.equal(requests, 1);
@@ -81,7 +81,7 @@ test('simultaneous session events coalesce without delaying playback', async () 
 
 test('daily playback diagnostics are bounded, repeat next day, and isolate accounts', async () => {
   const requests = [];
-  const m = load('lib/premiumAnalytics.ts', { './config': { config: { paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async (_url, init) => { requests.push(JSON.parse(init.body)); } } });
+  const m = load('lib/premiumAnalytics.ts', { './config': { config: { paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async (_url, init) => { requests.push(JSON.parse(init.body)); } } });
   const auth = { session: { userId: 'a' }, accessToken: async () => 'fixture' };
   const today = new Date('2026-09-08T12:00:00Z');
   await Promise.all(Array.from({length: 30}, () => m.trackPremiumDaily(auth, 'playback_started', {}, today)));
@@ -104,7 +104,7 @@ test('new usage diagnostics do not run on self-hosted instances or signed-out vi
 
 test('failed daily diagnostics can retry and cannot mark a different account as recorded', async () => {
   let fail = true; let requests = 0; let finish;
-  const m = load('lib/premiumAnalytics.ts', { './config': { config: { paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; if (fail) throw Error('offline'); if (finish !== false) await new Promise(resolve => { finish = resolve; }); } } });
+  const m = load('lib/premiumAnalytics.ts', { './config': { config: { paywallEnabled: true, netlifyBackendUrl: 'https://backend.invalid', accountBackendUrl: 'https://backend.invalid' } }, './http': { jsonRequest: async () => { requests++; if (fail) throw Error('offline'); if (finish !== false) await new Promise(resolve => { finish = resolve; }); } } });
   const auth = { session: { userId: 'a' }, accessToken: async () => 'fixture' };
   assert.equal(await m.trackPremiumDaily(auth, 'web_opened'), false);
   fail = false;

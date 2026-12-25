@@ -37,6 +37,7 @@ import { useProgressTracking } from "./useProgressTracking";
 import { usePlatformControls } from "./usePlatformControls";
 import { usePlayerKeys } from "./usePlayerKeys";
 import { useScreenWakeLock } from "./useScreenWakeLock";
+import { useRemoteBridge } from "./useRemoteBridge";
 import { loadTrickplay, type Trickplay } from "@/lib/trickplay";
 import { useSkipAndUpNext, PlayerSkipUpNext } from "./skipUpNext";
 import { LiveDockControls, PlayerTopBar, PlayerControlsBar } from "./PlayerControls";
@@ -952,6 +953,8 @@ export function VideoPlayer({
 
   const { activeSkip, showSkip, skipNow, nextEpisode, showUpNext, dismissUpNext, playNextNow } = useSkipAndUpNext({ booted, canAdvance, current, duration, ended, error, flashControls, item, liveTv, metadataPriority, nextCountdown, nextDismissed, onAdvance, selectedEpisode, setNextCountdown, setUpNextDismissed, stream, upNextDismissed, upNextShownRef, videoRef });
   useEffect(() => { if (showUpNext) void onPrefetchNext?.(); }, [showUpNext, onPrefetchNext]);
+  // A phone's remote (lib/remote) drives the same controls and reads this player's state.
+  useRemoteBridge({ activeSubtitle, booted, buffering, canAdvance, embeddedChoice, embeddedTracks, ended, error, errorDetail, flashControls, item, liveTv, muted, onClose, playBlocked, playing, playNextNow, remuxAudioIndex, remuxTracks, seekBy, selectEmbedded, selectedEpisode, selectSubtitle, stream, switchRemuxAudio, title, togglePlay, transportRef, transportTracks, videoRef, volume });
   useScreenWakeLock(videoRef, !error && !ended);
   // Seek previews from the person's own Jellyfin/Plex server, when it has them.
   const [trickplay, setTrickplay] = useState<Trickplay | null>(null);

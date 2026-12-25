@@ -64,6 +64,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
@@ -302,6 +304,10 @@ fun StreamSelector(
     mediaTitle: String = title,
     onFocusedStream: (StreamSource) -> Unit = {},
     onSelect: (StreamSource) -> Unit = {},
+    // Offline downloads (phones and tablets): a download button on each source that can be saved.
+    onDownload: ((StreamSource) -> Unit)? = null,
+    // Remote control (phones and tablets with a self-hosted server): "Play on" a browser.
+    onPlayOn: ((StreamSource) -> Unit)? = null,
     onClose: () -> Unit = {}
 ) {
     val isMobile = LocalDeviceType.current.isTouchDevice()
@@ -990,7 +996,13 @@ fun StreamSelector(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelect(presentation.stream)
-                                    }
+                                    },
+                                    onDownload = onDownload
+                                        ?.takeIf { com.arflix.tv.download.isDownloadableSource(presentation.stream) }
+                                        ?.let { download -> { download(presentation.stream) } },
+                                    onPlayOn = onPlayOn
+                                        ?.takeIf { com.arflix.tv.data.remote.isRemotePlayableSource(presentation.stream) }
+                                        ?.let { playOn -> { playOn(presentation.stream) } }
                                 )
                             }
                         }
@@ -2572,7 +2584,9 @@ private fun MobileStreamCard(
     presentation: SourcePresentation,
     isSelected: Boolean,
     isRecent: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+    onPlayOn: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -2620,6 +2634,44 @@ private fun MobileStreamCard(
                     color = TextSecondary.copy(alpha = 0.75f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (onDownload != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .clickable(onClick = onDownload),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = stringResource(R.string.download_source),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        if (onPlayOn != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .clickable(onClick = onPlayOn),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Cast,
+                    contentDescription = stringResource(R.string.remote_play_on_source),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

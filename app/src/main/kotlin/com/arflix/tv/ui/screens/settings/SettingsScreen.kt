@@ -148,6 +148,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SwitchAccount
@@ -665,11 +666,16 @@ fun SettingsScreen(
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTelegramSettings: () -> Unit = {},
     onNavigateToUsenetSettings: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onBack: () -> Unit = {},
     onSubPageChanged: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // "Use my own server": a self-hosted ARVIO server instead of ARVIO Cloud.
+    val selfHostViewModel: com.arflix.tv.ui.screens.selfhost.SelfHostServerViewModel = hiltViewModel()
+    val selfHostUiState by selfHostViewModel.uiState.collectAsStateWithLifecycle()
     // Back from Android's "install unknown apps" screen: continue the update install.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         viewModel.continueInstallAfterPermission()
@@ -1227,6 +1233,7 @@ fun SettingsScreen(
         uiState.aiKeyServerState.isActive ||
         uiState.showCloudPairDialog ||
         uiState.showCloudEmailPasswordDialog ||
+        selfHostUiState.isDialogOpen ||
         uiState.traktCode != null ||
         uiState.weTrakrCode != null ||
         uiState.simklUserCode != null ||
@@ -2197,6 +2204,8 @@ fun SettingsScreen(
                 onBrowseCommunityAddonsClick = { showCommunityAddons = true },
                 openCustomUserAgentDialog = { showCustomUserAgentDialog = true },
                 onNavigateToTelegram = onNavigateToTelegramSettings,
+                onNavigateToDownloads = onNavigateToDownloads,
+                onNavigateToRemoteControl = onNavigateToRemoteControl,
                 onDisconnectCloud = { showCloudDisconnectConfirm = true },
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
             )
@@ -3674,9 +3683,19 @@ fun SettingsScreen(
                 onDismiss = { viewModel.closeCloudEmailPasswordDialog() },
                 onSignIn = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = false) },
                 onCreateAccount = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = true) },
-                onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) }
+                onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) },
+                onUseOwnServer = {
+                    viewModel.closeCloudEmailPasswordDialog()
+                    selfHostViewModel.openConnectDialog()
+                }
             )
         }
+
+        // Connected to a self-hosted server: go on to the profile picker, as after an ARVIO Cloud sign-in.
+        com.arflix.tv.ui.screens.selfhost.SelfHostServerDialogs(
+            viewModel = selfHostViewModel,
+            onConnected = onSwitchProfile
+        )
 
         if (uiState.showCloudPairDialog) {
             CloudPairModal(
@@ -5039,6 +5058,8 @@ private fun MobileSettingsLayout(
     onBrowseCommunityAddonsClick: () -> Unit,
     openCustomUserAgentDialog: () -> Unit = {},
     onNavigateToTelegram: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {},
     onDisconnectCloud: () -> Unit = {},
     onDisconnectTrakt: () -> Unit = {}
 ) {
@@ -5198,7 +5219,9 @@ private fun MobileSettingsLayout(
                 openAudioLanguagePicker = openAudioLanguagePicker,
                 openSecondaryAudioPicker = openSecondaryAudioPicker,
                 onSwitchProfile = onSwitchProfile,
-                onNavigateToTelegram = onNavigateToTelegram
+                onNavigateToTelegram = onNavigateToTelegram,
+                onNavigateToDownloads = onNavigateToDownloads,
+                onNavigateToRemoteControl = onNavigateToRemoteControl
             )
         }
 
@@ -5348,9 +5371,13 @@ private fun MobileSettingsMainPage(
     openAudioLanguagePicker: () -> Unit,
     openSecondaryAudioPicker: () -> Unit,
     onSwitchProfile: () -> Unit,
-    onNavigateToTelegram: () -> Unit = {}
+    onNavigateToTelegram: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToRemoteControl: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    // Remote control of a browser on the self-hosted server (phones and tablets only).
+    val remoteControlAvailable = com.arflix.tv.ui.screens.remote.rememberRemoteControlAvailable()
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
         com.arflix.tv.ui.components.AboutCreditsDialog { showCredits = false }
@@ -5365,6 +5392,38 @@ private fun MobileSettingsMainPage(
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        if (BuildConfig.OFFLINE_DOWNLOADS_ENABLED) {
+            item(contentType = "SettingsScreen.downloads") {
+                MobileSettingsCategory(title = stringResource(R.string.downloads_title)) {
+                    MobileSettingsRow(
+                        icon = Icons.Default.Download,
+                        title = stringResource(R.string.downloads_title),
+                        subtitle = stringResource(R.string.downloads_settings_desc),
+                        value = null,
+                        isToggle = false,
+                        isFocused = false,
+                        showDivider = false,
+                        onClick = onNavigateToDownloads
+                    )
+                }
+            }
+        }
+        if (remoteControlAvailable) {
+            item(contentType = "SettingsScreen.remoteControl") {
+                MobileSettingsCategory(title = stringResource(R.string.remote_control_title)) {
+                    MobileSettingsRow(
+                        icon = Icons.Default.Cast,
+                        title = stringResource(R.string.remote_control_title),
+                        subtitle = stringResource(R.string.remote_control_settings_desc),
+                        value = null,
+                        isToggle = false,
+                        isFocused = false,
+                        showDivider = false,
+                        onClick = onNavigateToRemoteControl
+                    )
+                }
+            }
+        }
         item(contentType = "SettingsScreen.item") {
             MobileSettingsCategory(title = stringResource(R.string.settings_section_languages)) {
                 MobileSettingsRow(
@@ -6606,6 +6665,11 @@ private fun MobileCloudAccountSubPage(
     val catalogsCount = uiState.catalogs.size
     val addonsCount = stremioAddons.size
     var showSignOutConfirmDialog by remember { mutableStateOf(false) }
+    // Same instance as SettingsScreen's, which shows its dialogs.
+    val selfHostViewModel: com.arflix.tv.ui.screens.selfhost.SelfHostServerViewModel = hiltViewModel()
+    val selfHostUiState by selfHostViewModel.uiState.collectAsStateWithLifecycle()
+    val selfHostUrl = selfHostUiState.serverUrl
+    var showSelfHostDisconnectConfirm by remember { mutableStateOf(false) }
 
     // Section 1: SYNC STATS (2x2 chip grid like Tracking Integrations)
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -6680,9 +6744,51 @@ private fun MobileCloudAccountSubPage(
         )
     }
 
+    if (showSelfHostDisconnectConfirm) {
+        AccountDisconnectConfirmDialog(
+            title = stringResource(R.string.selfhost_disconnect_confirm_title),
+            description = stringResource(R.string.selfhost_disconnect_confirm_desc),
+            onConfirm = {
+                showSelfHostDisconnectConfirm = false
+                selfHostViewModel.disconnect()
+            },
+            onDismiss = { showSelfHostDisconnectConfirm = false }
+        )
+    }
+
     // Section 2: ACCOUNT PROFILE & STATUS
     MobileSettingsCategory(title = stringResource(R.string.cloud_account).uppercase()) {
-        if (uiState.isLoggedIn) {
+        if (uiState.isLoggedIn && selfHostUrl != null) {
+            // Signed in to a self-hosted ARVIO server instead of ARVIO Cloud.
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_syncing_with, selfHostUrl),
+                subtitle = stringResource(R.string.selfhost_syncing_desc),
+                value = "",
+                isFocused = false,
+                showDivider = true,
+                onClick = {}
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.SwitchAccount,
+                title = stringResource(R.string.switch_profile),
+                subtitle = "",
+                value = "",
+                isFocused = false,
+                showDivider = true,
+                onClick = onSwitchProfile
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.LinkOff,
+                iconTint = androidx.compose.ui.graphics.Color(0xFFFF5252),
+                title = stringResource(R.string.selfhost_disconnect),
+                subtitle = stringResource(R.string.selfhost_disconnect_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { showSelfHostDisconnectConfirm = true }
+            )
+        } else if (uiState.isLoggedIn) {
             MobileSettingsRow(
                 icon = Icons.Default.Person,
                 title = uiState.accountEmail ?: stringResource(R.string.cloud_account),
@@ -6708,8 +6814,18 @@ private fun MobileCloudAccountSubPage(
                 subtitle = stringResource(R.string.settings_sign_out_desc),
                 value = "",
                 isFocused = false,
-                showDivider = false,
+                showDivider = true,
                 onClick = { showSignOutConfirmDialog = true }
+            )
+            // Leaves ARVIO Cloud for a self-hosted server; this device's data comes along.
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_use_own_server),
+                subtitle = stringResource(R.string.selfhost_use_own_server_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { selfHostViewModel.openConnectDialog() }
             )
         } else {
             MobileSettingsRow(
@@ -6718,8 +6834,17 @@ private fun MobileCloudAccountSubPage(
                 subtitle = stringResource(R.string.settings_cloud_signin_sub),
                 value = "",
                 isFocused = false,
-                showDivider = false,
+                showDivider = true,
                 onClick = { viewModel.openCloudEmailPasswordDialog() }
+            )
+            MobileSettingsRow(
+                icon = Icons.Default.Storage,
+                title = stringResource(R.string.selfhost_use_own_server),
+                subtitle = stringResource(R.string.selfhost_use_own_server_desc),
+                value = "",
+                isFocused = false,
+                showDivider = false,
+                onClick = { selfHostViewModel.openConnectDialog() }
             )
         }
     }
@@ -6764,8 +6889,8 @@ private fun MobileCloudAccountSubPage(
         )
     }
 
-    // Section 4: ACCOUNT SECURITY & DELETION
-    MobileSettingsCategory(title = stringResource(R.string.settings_section_account_security)) {
+    // Section 4: ACCOUNT SECURITY & DELETION (ARVIO Cloud accounts only)
+    if (selfHostUrl == null) MobileSettingsCategory(title = stringResource(R.string.settings_section_account_security)) {
         MobileSettingsRow(
             icon = Icons.Default.Delete,
             title = stringResource(R.string.settings_account_data_deletion),

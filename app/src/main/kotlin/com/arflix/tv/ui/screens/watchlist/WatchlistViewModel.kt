@@ -35,6 +35,17 @@ import com.arflix.tv.data.repository.WatchlistRepository
 import com.arflix.tv.data.repository.simkl.SimklAuthManager
 import com.arflix.tv.data.repository.simkl.SimklSyncService
 import com.arflix.tv.util.AppLogger
+import com.arflix.tv.util.LIBRARY_TAB_IDS
+import com.arflix.tv.util.encodeLibraryTabChoices
+import com.arflix.tv.util.libraryTabsKey
+import com.arflix.tv.util.readLibraryTabChoices
+import com.arflix.tv.util.settingsDataStore
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -287,6 +298,39 @@ class WatchlistViewModel @Inject constructor(
     private var iptvLoadJob: Job? = null
     private var iptvNextPage: Int? = null
     private var iptvSearchQuery = ""
+
+    /** Whether this profile has a home server connected: the Homeserver tab shows by default only then. */
+    val hasHomeServer: StateFlow<Boolean> = homeServerRepository.connections
+        .map { it.isNotEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The Library tabs this profile chose to show or hide; tabs without a choice keep their default. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val libraryTabChoices: StateFlow<Map<String, Boolean>> = profileManager.activeProfileId
+        .flatMapLatest { profileId ->
+            context.settingsDataStore.data.map { prefs -> readLibraryTabChoices(prefs[libraryTabsKey(profileId)]) }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun setLibraryTabVisible(id: String, visible: Boolean) {
+        if (id !in LIBRARY_TAB_IDS) return
+        viewModelScope.launch {
+            val key = libraryTabsKey(profileManager.getProfileId())
+            context.settingsDataStore.edit { prefs ->
+                prefs[key] = encodeLibraryTabChoices(readLibraryTabChoices(prefs[key]) + (id to visible))
+            }
+        }
+    }
+
+    /** Back to the default tabs: Homeserver follows whether a server is connected again. */
+    fun resetLibraryTabs() {
+        viewModelScope.launch {
+            val key = libraryTabsKey(profileManager.getProfileId())
+            context.settingsDataStore.edit { prefs -> prefs.remove(key) }
+        }
+    }
     private val libraryCache = linkedMapOf<String, MediaRepository.CategoryPageResult>()
     private val libraryOffsets = mutableMapOf<String, Int>()
     private var libraryLoadJob: Job? = null

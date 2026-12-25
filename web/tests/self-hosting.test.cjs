@@ -145,8 +145,24 @@ for (const provider of ['trakt', 'simkl']) {
     assert.equal(sent.body.client_id, ownEnv[`${provider.toUpperCase()}_CLIENT_ID`]);
     assert.equal(sent.body.client_secret, ownEnv[`${provider.toUpperCase()}_CLIENT_SECRET`]);
     assert.equal((await response.text()).includes('private-secret'), false);
+    if (provider === 'trakt') assert.equal(sent.url.hostname, 'auth.trakt.tv');
   });
 }
+
+test('trakt: a Development app (Client ID only) signs in and refreshes without a secret', async () => {
+  const env = { ...ownEnv, TRAKT_CLIENT_SECRET: '' };
+  for (const segments of [['oauth', 'device', 'code'], ['oauth', 'device', 'token'], ['oauth', 'token']]) {
+    let sent;
+    const m = route('trakt', env, async (url, init) => { sent = { url: new URL(url), body: JSON.parse(init.body) }; return Response.json({}); });
+    await m.POST(new Request(`https://self.invalid/api/trakt/${segments.join('/')}`, {
+      method: 'POST', body: JSON.stringify({ code: 'device-code' }),
+    }), { params: Promise.resolve({ path: segments }) });
+    assert.equal(sent.url.hostname, 'auth.trakt.tv');
+    assert.equal(sent.url.pathname, `/${segments.join('/')}`);
+    assert.equal(sent.body.client_id, ownEnv.TRAKT_CLIENT_ID);
+    assert.equal('client_secret' in sent.body, false);
+  }
+});
 
 test('self-hosted cloud auth makes no upstream call, despite leftover app keys', async () => {
   let calls = 0;

@@ -12,7 +12,7 @@ import { guestBrowsingAvailable } from "@/lib/guestBrowsing";
 import { relaySupportsTraktLink, simklRedirectUrl, traktLinkUrl, traktPageViaSimkl } from "@/lib/externalLinks";
 import { getContinueWatching, saveWatchedState } from "@/lib/cloud";
 import { parseDebridStream } from "@/lib/debrid";
-import { clearPlayOnOpen, peekPlayOnOpen } from "@/lib/playIntent";
+import { clearPlayOnOpen, peekPlayOnOpen, type RemotePlayIntent } from "@/lib/playIntent";
 import { canonicalServiceName, IMDB_LOGO, serviceClearLogo } from "@/lib/serviceLogos";
 import { getImdbRating } from "@/lib/imdbRatings";
 import { mdblistClient, type MdbExternalRating } from "@/lib/mdblist";
@@ -387,11 +387,35 @@ function DetailsView({ item }: { item: MediaItem }) {
   // source choice as the Play button. Movies start at once (the chooser waits
   // for sources); series wait briefly for the resume / next episode, else play
   // the episode the billboard named, or S1 E1.
+  // A phone's "Play on" (lib/remote) comes the same way, but plays the episode
+  // it names, from its resume point, and from its own source when it can.
   const [heroPlayIntent] = useState(() => peekPlayOnOpen(item));
   const heroPlayDone = useRef(false);
+  const startRemotePlay = (remote: RemotePlayIntent, season: number | null, episode: number | null) => {
+    const planFits = !isTv || (plan.season === season && plan.episode === episode);
+    const resumeSeconds = remote.resumeSeconds ?? (planFits ? plan.resumeSeconds : 0);
+    if (!remote.stream) { requestAutoplay({ resumeSeconds }); return; }
+    // autoSelect: if it does not start here, the next playable source of this
+    // browser's own list takes over (playStream and the player's source hop).
+    setStarting(true);
+    autoplayLive.current.playStream({ ...remote.stream, autoSelect: true, resumePositionSeconds: resumeSeconds }, { forceBrowser: true });
+  };
   useEffect(() => {
     if (!heroPlayIntent || heroPlayDone.current) return undefined;
     const start = (run: () => void) => { heroPlayDone.current = true; clearPlayOnOpen(); run(); };
+    const { remote, season, episode } = heroPlayIntent;
+    if (remote && (!isTv || (season != null && episode != null))) {
+      if (!isTv || (selectedEpisode?.season === season && selectedEpisode?.episode === episode)) {
+        start(() => startRemotePlay(remote, season, episode));
+        return undefined;
+      }
+      // openDetails selects the named episode; load it here if that never happens.
+      const timer = window.setTimeout(() => {
+        if (heroPlayDone.current || season == null || episode == null) return;
+        start(() => { void loadEpisodeStreams(displayItem, season, episode); startRemotePlay(remote, season, episode); });
+      }, 8000);
+      return () => window.clearTimeout(timer);
+    }
     if (!isTv) { start(() => playPrimary(false)); return undefined; }
     if (plan.season != null && plan.episode != null) { start(() => playPrimary(false)); return undefined; }
     const timer = window.setTimeout(() => {
@@ -400,7 +424,7 @@ function DetailsView({ item }: { item: MediaItem }) {
     }, 4000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroPlayIntent, isTv, plan.season, plan.episode]);
+  }, [heroPlayIntent, isTv, plan.season, plan.episode, selectedEpisode?.season, selectedEpisode?.episode]);
 
   const markWatched = async () => {
     const season = selectedEpisode?.season ?? item.seasonNumber ?? null;

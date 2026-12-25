@@ -346,12 +346,15 @@ fun PlayerScreen(
     onBack: () -> Unit = {},
     onPlayNext: (EpisodeIdentity, String?, String?, String?) -> Unit = { _, _, _, _ -> },
     onOpenAddonSettings: (() -> Unit)? = null,
+    // After "Play on" sent this title to a browser: open the remote for it.
+    onOpenRemoteControl: ((String) -> Unit)? = null,
 ) {
     PlayerScreenContent(
         args = PlayerScreenArgs(
             mediaType, mediaId, seasonNumber, episodeNumber, tmdbSeasonNumber, tmdbEpisodeNumber,
             kitsuId, kitsuEpisodeNumber, imdbId, streamUrl, preferredAddonId, preferredSourceName,
-            preferredBingeGroup, startPositionMs, isLiveStream, iptvSourceId, onBack, onPlayNext, onOpenAddonSettings
+            preferredBingeGroup, startPositionMs, isLiveStream, iptvSourceId, onBack, onPlayNext, onOpenAddonSettings,
+            onOpenRemoteControl
         ),
         viewModel = viewModel
     )
@@ -388,6 +391,7 @@ private data class PlayerScreenArgs(
     val onBack: () -> Unit,
     val onPlayNext: (EpisodeIdentity, String?, String?, String?) -> Unit,
     val onOpenAddonSettings: (() -> Unit)? = null,
+    val onOpenRemoteControl: ((String) -> Unit)? = null,
 )
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -419,11 +423,15 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
     val castAvailable = castState !is CastManager.CastState.NotAvailable
     // Own chooser listing Google Cast and DLNA TVs on the same Wi-Fi.
     var showCastChooser by remember { mutableStateOf(false) }
+    // "Play on" ARVIO in a browser on the self-hosted server (see PlayerPlayOn.kt).
+    val playOn = remember { PlayerPlayOnState() }
+    val playOnAvailable = rememberPlayerPlayOnAvailable(args.isLiveStream, args.mediaId)
     if (showCastChooser) {
         com.arflix.tv.cast.CastDeviceChooserDialog(
             castManager = castManager,
             canCast = { castManager.isCastableUrl(uiState.selectedStreamUrl) },
-            onDismiss = { showCastChooser = false }
+            onDismiss = { showCastChooser = false },
+            onPlayInBrowser = if (playOnAvailable) ({ playOn.wanted = true }) else null
         )
     }
     val castError by castManager.castError.collectAsStateWithLifecycle()
@@ -1376,6 +1384,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         }
     }
 
+    // Offline downloads: read the file straight from storage, never through the playback cache
+    // (that would copy a whole film into it) or the HTTP-only factories above.
+    val localFileProgressiveFactory = remember(fileCapableDataSourceFactory, audioTapExtractorsFactory) {
+        ProgressiveMediaSource.Factory(fileCapableDataSourceFactory, audioTapExtractorsFactory)
+    }
+
     val iptvVodMediaSources = remember(playbackHttpClient, audioTapExtractorsFactory) {
         IptvVodMediaSources(context, playbackHttpClient, OkHttpProvider.userAgent, audioTapExtractorsFactory)
     }
@@ -2162,6 +2176,11 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             return@LaunchedEffect
         }
         val url = uiState.selectedStreamUrl
+        if (url?.startsWith("file:", ignoreCase = true) == true) {
+            // The seek-preview worker fetches over HTTP; downloaded files have no thumbnails yet.
+            seekPreviewProvider.configure(null)
+            return@LaunchedEffect
+        }
         val selected = uiState.selectedStream
         val headers = selected?.behaviorHints?.proxyHeaders?.request.orEmpty().safePlaybackHeaders()
         val lowerUrl = url?.lowercase().orEmpty()
@@ -2750,6 +2769,19 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         }
     }
 
+    PlayerPlayOnHost(
+        state = playOn,
+        buildRequest = {
+            playerPlayOnRequest(
+                context, latestUiState, args.mediaType, args.mediaId, args.imdbId,
+                args.tmdbSeasonNumber, args.tmdbEpisodeNumber, args.seasonNumber, args.episodeNumber,
+                positionMs = if (!playerReleased) exoPlayer.currentPosition else 0L,
+                onSent = { if (!playerReleased) exoPlayer.pause() }
+            )
+        },
+        onOpenRemote = args.onOpenRemoteControl
+    )
+
     // Tracks the last confirmed position from the Chromecast so we can resume
     // ExoPlayer from it after disconnecting (remoteMediaClient is null by then).
     var lastCastPositionMs by remember { mutableStateOf(0L) }
@@ -3002,7 +3034,10 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         val url = uiState.selectedStreamUrl
         if (BuildConfig.DEBUG) {
         }
-        if (url != null && uiState.externalPlayer && !args.isLiveStream && !externalPlayerHandled) {
+        // Downloaded files stay in the built-in player: other apps can't open ARVIO's file:// paths.
+        if (url != null && uiState.externalPlayer && !args.isLiveStream && !externalPlayerHandled &&
+            !url.startsWith("file:", ignoreCase = true)
+        ) {
             externalPlayerHandled = true
             val headers = uiState.selectedStream?.behaviorHints?.proxyHeaders?.request.orEmpty().safePlaybackHeaders()
             val title = listOfNotNull(uiState.title.takeIf { it.isNotBlank() }, uiState.episodeTitle?.takeIf { it.isNotBlank() })
@@ -3169,6 +3204,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             if (isHlsStream || isDashStream) adaptiveRetry!! else progressiveRetry!!
                         )
                     }.createMediaSource(mediaItem)
+                urlLower.startsWith("file:") ->
+                    localFileProgressiveFactory.createMediaSource(mediaItem)
                 isHlsStream ->
                     hlsFactory.createMediaSource(mediaItem)
                 isDashStream ->
@@ -4920,7 +4957,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 currentPlaybackSpeed = currentPlaybackSpeed,
                 aspectModeLabel = aspectModeLabel,
                 isCasting = isCasting,
-                showCastButton = castAvailable && !streamNeedsHeaders,
+                showCastButton = (castAvailable && !streamNeedsHeaders) || playOnAvailable,
                 showPipButton = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
                 seekPreviewFrame = displayPreviewFrame,
                 onScrubPreviewPosition = { position ->
@@ -5026,8 +5063,11 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 onOpenCastChooser = {
                     if (isCasting) {
                         castManager.disconnect()
-                    } else {
+                    } else if (castAvailable && !streamNeedsHeaders) {
                         showCastChooser = true
+                    } else {
+                        // Shown only for "Play on": no TV can play this stream.
+                        playOn.wanted = true
                     }
                 },
                 onRetryPlayback = {

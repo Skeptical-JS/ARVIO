@@ -1,0 +1,149 @@
+# Remote control and Play on (self-hosted)
+
+A phone running the ARVIO Android app can control the web player in a browser
+tab that has this server open, and send a film or episode to that tab to play
+("Play on"). The server relays the messages; the phone and the browser never
+talk to each other directly. Both must reach the server, for example over a
+Tailnet.
+
+It needs the shared household account: `NEXT_PUBLIC_SELF_HOSTED=true` and
+`ARVIO_TRUSTED_NETWORK_SYNC=true`. With either off, every `/api/remote/*` route
+answers `404 {"error":"not_found"}`. The network is the access control, as for
+account sync. It does not exist on the hosted site.
+
+## Roles
+
+- **Receiver**: a browser tab running the web app. It keeps one server-sent
+  events (SSE) connection open, receives commands, acknowledges each, and posts
+  its player status.
+- **Controller**: the Android app. It lists receivers, sends commands, and
+  watches status.
+
+Both authenticate with a household **access token** from
+`POST /api/account/auth-login` (see the account sync docs), sent as
+`Authorization: Bearer <token>`. Routes a browser opens with `EventSource`
+also accept it as the `access_token` query parameter. A missing or invalid
+token gets `401 {"error":"unauthorized"}`; the client refreshes with
+`/api/account/auth-refresh` and retries once.
+
+## Identity
+
+- `deviceId`: per browser (web: `localStorage["arvio.web.remote.deviceId"]`) or
+  per phone install. `[A-Za-z0-9_-]{8,64}`.
+- `tabId`: per browser tab (web: `sessionStorage`), same pattern. A browser with
+  several ARVIO tabs is one device; the server delivers each command to the
+  connection of that device that was **active most recently** (connected, or
+  posted a status with `active: true`: visible, focused or playing).
+- `name`: shown on the phone, at most 60 characters, trimmed; control characters
+  removed. Web default: "<Browser> on <OS>", editable in Settings.
+
+## Routes
+
+All bodies are JSON, at most 64 KiB (`413 {"error":"payload_too_large"}`).
+Responses carry `cache-control: no-store`. Types are in
+`web/lib/remote/protocol.ts`.
+
+### `GET /api/remote/events?deviceId&tabId&name&platform&access_token` (receiver, SSE)
+
+Registers the tab and holds the connection open. `content-type:
+text/event-stream`, `cache-control: no-store, no-transform`,
+`x-accel-buffering: no`.
+
+- First: `event: hello` with `data: {"protocol":1,"deviceId":"…","tabId":"…"}`.
+- Every 15 s: a comment line `: ping`.
+- Each command: `event: command` with `data:` a `RemoteCommandEnvelope`
+  (`{commandId, command, from?, sentAt}`).
+- A newer connection with the same `deviceId` + `tabId` replaces the older one
+  (the older stream is closed).
+- Invalid `deviceId`/`tabId`: `400 {"error":"invalid_device"}`.
+
+### `POST /api/remote/status` (receiver)
+
+`{deviceId, tabId, name?, platform?, active?: boolean, status: RemotePlayerStatus | null}`
+→ `200 {"ok":true}`. Sent on every meaningful change (state, track, media)
+and every 5 s while playing; `null` when the player is closed. The server
+keeps the newest status per device and tells watching controllers.
+
+### `POST /api/remote/ack` (receiver)
+
+`{commandId, ack: RemoteCommandAck}` → `200 {"ok":true}`. The receiver
+acknowledges each command as soon as it has accepted or refused it (for
+`playMedia`: once it has started opening the title, not when video starts).
+Unknown or expired `commandId`: `200 {"ok":false}`.
+
+### `GET /api/remote/devices` (controller)
+
+→ `200 {"devices": RemoteDeviceSummary[]}`, newest activity first. Online
+devices, plus devices that went offline in the last 10 minutes
+(`online: false`).
+
+### `POST /api/remote/command` (controller)
+
+`{deviceId, command: RemoteCommand, from?: {deviceId?, name?}}`
+
+- Validated against the command shapes below; bad input is
+  `400 {"error":"invalid_command"}`.
+- Device not connected: `404 {"error":"device_offline"}`.
+- Otherwise the server sends it to the device's active tab and waits up to
+  5 s for the ack: `200 {"delivered":true,"commandId":"…","ack":RemoteCommandAck|null}`
+  (`ack: null` when it timed out; the command was still delivered).
+
+### `GET /api/remote/watch?deviceId?&access_token` (controller, SSE)
+
+Live updates for a controller screen. Without `deviceId`, all devices.
+
+- On connect and whenever the list changes: `event: devices`,
+  `data: {"devices": RemoteDeviceSummary[]}`.
+- On every status post: `event: status`,
+  `data: {"deviceId":"…","status": RemotePlayerStatus|null}`.
+- `: ping` every 15 s.
+
+Controllers that cannot hold a stream may poll `/api/remote/devices` instead.
+
+## Commands
+
+| `type` | fields | receiver does |
+|---|---|---|
+| `play` / `pause` / `toggle` | | play, pause, toggle the open player |
+| `seek` | `positionSeconds` (≥ 0) | seek to that position |
+| `seekBy` | `deltaSeconds` (−3600…3600) | skip forward/back |
+| `volume` | `level` (0…1) | set volume (unmutes when > 0) |
+| `mute` | `muted` | mute or unmute |
+| `subtitle` | `trackId` (string, or `null` for off) | id from `status.subtitleTracks` |
+| `audio` | `trackId` | id from `status.audioTracks` |
+| `next` | | play the next episode |
+| `close` | | close the player |
+| `playMedia` | `media`, `stream?`, `startPositionSeconds?`, `profileId?` | open and play a title |
+
+Transport commands with no open player are acknowledged
+`{ok:false, error:"not_playing"}`.
+
+### `playMedia`
+
+- `media` (`RemoteMedia`): `tmdbId`, `mediaType` (`movie`/`tv`), and for
+  episodes TMDB `season` and `episode`. `imdbId`, titles and artwork are hints.
+- `profileId`: the phone's active profile. Profiles are shared through the
+  household account, so the id is the same on both. If it exists here and is
+  not PIN-locked, the tab switches to it. If it is locked:
+  `{ok:false, error:"profile_locked"}`. If the tab has no active profile and
+  none was given or usable: `{ok:false, error:"no_profile"}`. Kids profiles
+  keep their gate (`kids_blocked`).
+- `stream` (`RemoteStream`, optional): the exact source picked on the phone.
+  The tab plays it only when a browser can: an `http(s)` URL, not a magnet or
+  bare info hash, no required request headers
+  (`behaviorHints.proxyHeaders.request`), and not a loopback or emulator host
+  (`localhost`, `127.*`, `10.0.2.2`, `[::1]`). Then the ack's `mode` is
+  `"exact"`. Otherwise, or if that stream fails, the tab finds a source
+  itself with its own addons, as its Play button does: `mode: "auto"`.
+- `startPositionSeconds`: resume point. Without it the tab uses its own
+  Continue Watching position.
+- Playback always uses the browser player, never a configured external player.
+- Browsers may refuse to start with sound without a click in that tab; the
+  tab then shows its start prompt and reports `status.playBlocked: true`.
+  Fullscreen cannot be started remotely.
+
+## Limits
+
+50 devices, 8 connections per device, commands kept for ack 5 s, devices
+dropped 10 minutes after their last connection closes. All state is in the
+server's memory: a restart forgets devices; tabs reconnect on their own.
