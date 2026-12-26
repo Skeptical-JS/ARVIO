@@ -1,7 +1,10 @@
 package com.arflix.tv.data.remote
 
 import com.arflix.tv.data.model.MediaType
+import com.arflix.tv.data.model.ProxyHeaders
+import com.arflix.tv.data.model.StreamBehaviorHints
 import com.arflix.tv.data.model.StreamSource
+import com.arflix.tv.data.model.Subtitle
 
 /** Most subtitles sent with one stream: the server takes at most 64 KiB per request. */
 internal const val REMOTE_MAX_SUBTITLES = 40
@@ -70,6 +73,38 @@ fun StreamSource.toRemoteStream(resolvedUrl: String? = null): RemoteStream? {
         fileIdx = fileIdx?.takeIf { it in 0..1_000_000 },
         behaviorHints = hints,
         subtitles = remoteSubtitles,
+    )
+}
+
+/**
+ * The phone's source for this TV's player, or null when only the phone could open it (a magnet
+ * link, or an address that means the phone itself): the TV then picks a source by its own addons.
+ */
+internal fun RemoteStream.toPlayableTvSource(): StreamSource? {
+    if (!url.isHttpUrl()) return null
+    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.trim('[', ']')
+        // Addon links can hold characters URI refuses; read the host by hand then.
+        ?: url.substringAfter("://").substringBefore('/').substringAfterLast('@').substringBefore(':').lowercase()
+    if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") || host.startsWith("127.") ||
+        host == "0.0.0.0" || host == "10.0.2.2" || host == "::1") return null
+    return StreamSource(
+        source = source ?: behaviorHints?.filename ?: addonName.orEmpty(),
+        addonName = addonName.orEmpty(),
+        addonId = addonId.orEmpty(),
+        quality = quality.orEmpty(),
+        size = size.orEmpty(),
+        url = url,
+        infoHash = infoHash,
+        fileIdx = fileIdx,
+        behaviorHints = behaviorHints?.let { hints ->
+            StreamBehaviorHints(
+                notWebReady = hints.notWebReady == true,
+                bingeGroup = hints.bingeGroup,
+                filename = hints.filename,
+                proxyHeaders = hints.requestHeaders?.let { ProxyHeaders(request = it) },
+            )
+        },
+        subtitles = subtitles.map { Subtitle(id = it.url, url = it.url, lang = it.lang, label = it.label ?: it.lang) },
     )
 }
 

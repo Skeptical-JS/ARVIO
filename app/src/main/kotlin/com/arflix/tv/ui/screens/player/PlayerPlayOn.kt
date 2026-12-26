@@ -28,9 +28,16 @@ import com.arflix.tv.ui.screens.remote.rememberRemoteControlAvailable
 /** Set from the cast button/chooser, read by [PlayerPlayOnHost] once the player exists. */
 @Stable
 internal class PlayerPlayOnState {
-    /** The user asked to send the current stream to a browser; the host builds the request. */
+    /** The user asked to send the current stream to another device; the host builds the request. */
     var wanted by mutableStateOf(false)
+    /** The device picked in the cast list; null shows the picker. */
+    var targetDeviceId: String? = null
     var request by mutableStateOf<PlayOnRequest?>(null)
+
+    fun ask(deviceId: String? = null) {
+        targetDeviceId = deviceId
+        wanted = true
+    }
 }
 
 /** Films and episodes with a TMDB id, on phones and tablets connected to a self-hosted server. */
@@ -52,7 +59,7 @@ internal fun PlayerPlayOnHost(
     LaunchedEffect(state.wanted) {
         if (state.wanted) {
             state.wanted = false
-            state.request = currentBuild()
+            state.request = currentBuild()?.apply { targetDeviceId = state.targetDeviceId }
         }
     }
     PlayOnHost(

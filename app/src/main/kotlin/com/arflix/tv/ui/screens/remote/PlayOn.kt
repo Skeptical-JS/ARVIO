@@ -1,6 +1,7 @@
 package com.arflix.tv.ui.screens.remote
 
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,10 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,7 +67,10 @@ class PlayOnRequest(
     val label: String,
     val command: RemoteCommand.PlayMedia,
     val onSent: (() -> Unit)? = null,
-)
+) {
+    /** Already picked (a TV in the cast list): sent there at once; the picker shows the progress. */
+    var targetDeviceId: String? = null
+}
 
 /**
  * Remote control and "Play on" exist only on phones and tablets connected to a self-hosted
@@ -75,6 +81,14 @@ fun rememberRemoteControlAvailable(): Boolean {
     val isTouch = LocalDeviceType.current.isTouchDevice()
     val baseUrl by SelfHostServer.baseUrl.collectAsState()
     return isTouch && baseUrl != null
+}
+
+/** The TVs with ARVIO that are reachable now and on this phone's profile. */
+@Composable
+internal fun rememberArvioTvs(): List<RemoteDeviceSummary> {
+    val viewModel: PlayOnViewModel = hiltViewModel()
+    val state by viewModel.watchState.collectAsStateWithLifecycle()
+    return remember(state.devices) { state.devices.filter { it.isTv && it.online } }
 }
 
 /** "media.tailnet.ts.net:3000" for the empty-state hint. */
@@ -109,22 +123,30 @@ fun PlayOnHost(
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnOpenRemote by rememberUpdatedState(onOpenRemote)
 
+    val send = { deviceId: String ->
+        val sending = currentRequest
+        viewModel.send(deviceId, sending.command) { outcome ->
+            playOnMessage(outcome)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            if (outcome is PlayOnOutcome.Sent) {
+                sending.onSent?.invoke()
+                currentOnDismiss()
+                currentOnOpenRemote(outcome.deviceId)
+            }
+        }
+    }
+    LaunchedEffect(request) {
+        request.targetDeviceId?.let { target ->
+            request.targetDeviceId = null
+            send(target)
+        }
+    }
+
     RemoteDevicePickerDialog(
         subtitle = request.label,
         state = state,
         lastDeviceId = lastDeviceId,
         sendingTo = sendingTo,
-        onPick = { device ->
-            val sending = currentRequest
-            viewModel.send(device.deviceId, sending.command) { outcome ->
-                playOnMessage(outcome)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                if (outcome is PlayOnOutcome.Sent) {
-                    sending.onSent?.invoke()
-                    currentOnDismiss()
-                    currentOnOpenRemote(outcome.deviceId)
-                }
-            }
-        },
+        onPick = { device -> send(device.deviceId) },
         onDismiss = onDismiss,
     )
 }
@@ -185,7 +207,11 @@ private fun RemoteDevicePickerDialog(
             Spacer(Modifier.height(10.dp))
             val devices = remember(state.devices, lastDeviceId) { pickerOrder(state.devices, lastDeviceId) }
             if (devices.isEmpty()) {
-                RemoteDevicesEmpty(state, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                RemoteDevicesEmpty(
+                    state,
+                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    hint = R.string.remote_picker_empty_hint,
+                )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     items(devices, key = { it.deviceId }) { device ->
@@ -217,7 +243,11 @@ private fun RemoteDevicePickerDialog(
 
 /** No browsers: why (an error from the server) or how to get one ("Open ARVIO in a browser on …"). */
 @Composable
-internal fun RemoteDevicesEmpty(state: RemoteWatchState, modifier: Modifier = Modifier) {
+internal fun RemoteDevicesEmpty(
+    state: RemoteWatchState,
+    modifier: Modifier = Modifier,
+    @StringRes hint: Int = R.string.remote_devices_empty_hint,
+) {
     val error = state.error?.takeIf { state.connection == RemoteConnection.FAILED }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when {
@@ -235,7 +265,7 @@ internal fun RemoteDevicesEmpty(state: RemoteWatchState, modifier: Modifier = Mo
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    stringResource(R.string.remote_devices_empty_hint, selfHostServerLabel()),
+                    stringResource(hint, selfHostServerLabel()),
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 13.sp
                 )
@@ -265,7 +295,7 @@ internal fun RemoteDeviceRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(
-            imageVector = Icons.Default.Laptop,
+            imageVector = if (device.isTv) Icons.Default.Tv else Icons.Default.Laptop,
             contentDescription = null,
             tint = Color.White.copy(alpha = alpha),
             modifier = Modifier.size(24.dp)

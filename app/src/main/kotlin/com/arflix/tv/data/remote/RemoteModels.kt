@@ -127,7 +127,17 @@ data class RemoteDeviceSummary(
     val online: Boolean,
     val lastSeenAt: Long,
     val status: RemotePlayerStatus?,
-)
+    /** The profile in use in the browser; null when none is open there. */
+    val profileId: String? = null,
+    /** False for a server too old to say which profile a browser uses. */
+    val reportsProfile: Boolean = true,
+) {
+    /** The ARVIO app on a TV, not a browser tab. */
+    val isTv: Boolean get() = kind == "tv" || platform == TV_PLATFORM
+}
+
+/** The `platform` this app reports on a TV. */
+const val TV_PLATFORM = "android-tv"
 
 enum class RemotePlayMode(val wire: String) {
     /** The browser played the phone's exact stream. */
@@ -148,6 +158,8 @@ object RemoteAckErrors {
     const val DIFFERENT_PROFILE = "different_profile"
     const val KIDS_BLOCKED = "kids_blocked"
     const val NOT_PLAYING = "not_playing"
+    /** A TV whose ARVIO is closed and not allowed to open itself. */
+    const val CANNOT_OPEN = "cannot_open"
     const val UNSUPPORTED = "unsupported"
     const val DISABLED = "disabled"
     const val INVALID_COMMAND = "invalid_command"
@@ -294,6 +306,7 @@ object RemoteJson {
         putOpt("platform", device.platform)
         put("online", device.online)
         put("lastSeenAt", device.lastSeenAt)
+        if (device.reportsProfile) put("profileId", device.profileId ?: JSONObject.NULL)
         put("status", device.status?.let { status(it) } ?: JSONObject.NULL)
     }
 
@@ -420,6 +433,8 @@ object RemoteJson {
             online = json.booleanOrNull("online") == true,
             lastSeenAt = json.longOrNull("lastSeenAt") ?: 0L,
             status = parseStatus(json.optJSONObject("status")),
+            profileId = json.stringOrNull("profileId"),
+            reportsProfile = json.has("profileId"),
         )
     }
 

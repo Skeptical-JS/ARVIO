@@ -59,6 +59,14 @@ class AppBottomBarResponsiveLayoutTest {
             .containsExactly(MobileAccountAction.SWITCH_PROFILE, MobileAccountAction.SETTINGS).inOrder()
     }
 
+    @Test fun accountMenuOffersDownloadsAndRemoteControlWhereTheyExist() {
+        assertThat(mobileAccountActions(emptySet(), isKids = false, downloads = true, remoteControl = true)).containsExactly(
+            MobileAccountAction.SWITCH_PROFILE, MobileAccountAction.NEWS, MobileAccountAction.DOWNLOADS,
+            MobileAccountAction.REMOTE_CONTROL, MobileAccountAction.SETTINGS).inOrder()
+        assertThat(mobileAccountActions(emptySet(), isKids = false, downloads = true))
+            .doesNotContain(MobileAccountAction.REMOTE_CONTROL)
+    }
+
     @Test fun settingsAndNewsStillShowTheBarAfterLeavingTheTabs() {
         assertThat(shouldShowBottomBar(true, "settings", false)).isTrue()
         assertThat(shouldShowBottomBar(true, "news", false)).isTrue()

@@ -47,6 +47,13 @@ data class RemoteWatchState(
     fun device(deviceId: String?): RemoteDeviceSummary? =
         deviceId?.let { id -> devices.firstOrNull { it.deviceId == id } }
 
+    /**
+     * Only the browsers "Play on" can send to from [profileId]: a title never moves between
+     * profiles. Browsers whose server does not report profiles stay; they answer for themselves.
+     */
+    fun forProfile(profileId: String?): RemoteWatchState =
+        copy(devices = devices.filter { !it.reportsProfile || (it.profileId != null && it.profileId == profileId) })
+
     fun reduce(event: RemoteWatchEvent, nowMs: Long): RemoteWatchState = when (event) {
         is RemoteWatchEvent.Devices -> {
             val previous = devices.associateBy { it.deviceId }

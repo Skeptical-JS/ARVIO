@@ -52,6 +52,8 @@ export type ReceiverOptions = {
   handlers: RemoteCommandHandlers;
   /** The status to report now (null = no player open). */
   status: () => RemotePlayerStatus | null;
+  /** The profile in use in this tab (null = none open): "Play on" lists only tabs on the phone's profile. */
+  profileId: () => string | null;
   /** Visible and focused, or playing: the server sends commands to the most recently active tab. */
   active: () => boolean;
   /** Seen once per command: e.g. a toast for playMedia. */
@@ -74,6 +76,7 @@ export class RemoteReceiver {
   private lastSignature = "";
   private lastActive: boolean | null = null;
   private lastName = "";
+  private lastProfileId: string | null = null;
   private posting = false;
   private pending = false;
   private forceDue = false;
@@ -224,8 +227,9 @@ export class RemoteReceiver {
     const status = this.options.status();
     const active = this.options.active();
     const name = this.options.identity().name;
+    const profileId = this.options.profileId();
     const signature = statusSignature(status);
-    const changed = signature !== this.lastSignature || active !== this.lastActive || name !== this.lastName;
+    const changed = signature !== this.lastSignature || active !== this.lastActive || name !== this.lastName || profileId !== this.lastProfileId;
     const playingDue = status?.state === "playing" && now - this.lastPostAt >= STATUS_PLAYING_INTERVAL_MS;
     if (!force && !changed && !playingDue) return;
     if (now - this.lastPostAt < STATUS_MIN_INTERVAL_MS) {
@@ -237,15 +241,16 @@ export class RemoteReceiver {
     this.lastSignature = signature;
     this.lastActive = active;
     this.lastName = name;
+    this.lastProfileId = profileId;
     this.lastPostAt = now;
-    void this.postStatus(status, active);
+    void this.postStatus(status, active, profileId);
   }
 
-  private async postStatus(status: RemotePlayerStatus | null, active: boolean) {
+  private async postStatus(status: RemotePlayerStatus | null, active: boolean, profileId: string | null) {
     const identity = this.options.identity();
     this.posting = true;
     try {
-      await this.post("status", { deviceId: identity.deviceId, tabId: identity.tabId, name: identity.name, platform: identity.platform, active, status });
+      await this.post("status", { deviceId: identity.deviceId, tabId: identity.tabId, name: identity.name, platform: identity.platform, active, profileId, status });
     } finally {
       this.posting = false;
       if (this.pending) { this.pending = false; this.tick(false); }

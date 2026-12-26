@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -32,6 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -60,6 +62,11 @@ class RemoteControlRepository @Inject constructor(
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .cache(null)
             .build()
+    }
+
+    /** The receiver's stream: the server pings every 15 s, so silence means a dead connection. */
+    private val receiverClient: OkHttpClient by lazy {
+        sseClient.newBuilder().readTimeout(RECEIVER_SILENCE_MS, TimeUnit.MILLISECONDS).build()
     }
 
     private val idMutex = Mutex()
@@ -236,6 +243,45 @@ class RemoteControlRepository @Inject constructor(
         }
     }
 
+    // ---- receiver side (this device is a TV; see TvReceiver) ----
+
+    /** One connection of GET /api/remote/events, which lists this TV. Fails as [sseEvents] does. */
+    internal fun receiverEvents(tabId: String): Flow<SseEvent> = flow {
+        val url = endpoint("events")?.newBuilder()
+            ?.addQueryParameter("deviceId", phoneDeviceId())
+            ?.addQueryParameter("tabId", tabId)
+            ?.addQueryParameter("name", phoneName())
+            ?.addQueryParameter("platform", TV_PLATFORM)
+            ?.build() ?: throw IOException("No server")
+        val token = authRepository.getAccessToken() ?: throw IOException("Not signed in")
+        emitAll(sseEvents(url, token, receiverClient))
+    }
+
+    internal suspend fun postReceiverStatus(
+        tabId: String, active: Boolean, profileId: String?, status: RemotePlayerStatus?,
+    ): Boolean = postReceiver("status", JSONObject().apply {
+        put("deviceId", phoneDeviceId())
+        put("tabId", tabId)
+        put("name", phoneName())
+        put("platform", TV_PLATFORM)
+        put("active", active)
+        put("profileId", profileId ?: JSONObject.NULL)
+        put("status", status?.let { RemoteJson.status(it) } ?: JSONObject.NULL)
+    })
+
+    internal suspend fun postReceiverAck(commandId: String, ack: RemoteCommandAck): Boolean =
+        postReceiver("ack", JSONObject().put("commandId", commandId).put("ack", RemoteJson.ack(ack)))
+
+    private suspend fun postReceiver(path: String, body: JSONObject): Boolean {
+        val url = endpoint(path) ?: return false
+        return authorized { token ->
+            Request.Builder().url(url)
+                .post(body.toString().toRequestBody(JSON))
+                .header("Authorization", "Bearer $token")
+                .build()
+        } is RemoteResult.Ok
+    }
+
     // ---- internals ----
 
     private fun endpoint(path: String): HttpUrl? =
@@ -262,8 +308,8 @@ class RemoteControlRepository @Inject constructor(
      * with [RemoteHttpException] for a non-2xx answer and IOException for a network error.
      * Cancelling the collector cancels the call, which unblocks the reading thread.
      */
-    private fun sseEvents(url: HttpUrl, token: String): Flow<SseEvent> = callbackFlow {
-        val call = sseClient.newCall(
+    private fun sseEvents(url: HttpUrl, token: String, client: OkHttpClient = sseClient): Flow<SseEvent> = callbackFlow {
+        val call = client.newCall(
             Request.Builder().url(url).get()
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "text/event-stream")
@@ -374,6 +420,7 @@ class RemoteControlRepository @Inject constructor(
         private val LAST_DEVICE_ID_KEY = stringPreferencesKey("remote_control_last_device_id")
         private val DEVICE_ID_PATTERN = Regex("^[A-Za-z0-9_-]{8,64}$")
         private const val MAX_NAME_LENGTH = 60
+        private const val RECEIVER_SILENCE_MS = 45_000L
         private const val RECONNECT_BASE_MS = 1_000L
         private const val SLOW_RETRY_MS = 30_000L
         const val POLL_INTERVAL_MS = 3_000L

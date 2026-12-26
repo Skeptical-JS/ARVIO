@@ -78,8 +78,9 @@ fun CastDeviceChooserDialog(
     castManager: CastManager,
     canCast: () -> Boolean = { true },
     onDismiss: () -> Unit,
-    // "ARVIO in a browser" on the self-hosted server (remote control); null hides the row.
-    onPlayInBrowser: (() -> Unit)? = null,
+    // "Play on" ARVIO on another device through the self-hosted server: a TV listed here
+    // (its id), or null to pick from all of them. Null hides those rows.
+    onPlayOn: ((deviceId: String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val googleTargets = remember { mutableStateListOf<CastTarget.Google>() }
@@ -173,13 +174,26 @@ fun CastDeviceChooserDialog(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (onPlayInBrowser != null) {
+            val arvioTvs = if (onPlayOn != null) com.arflix.tv.ui.screens.remote.rememberArvioTvs() else emptyList()
+            arvioTvs.forEach { tv ->
+                com.arflix.tv.ui.screens.remote.RemoteDeviceRow(
+                    device = tv,
+                    isLastUsed = false,
+                    isSending = false,
+                    enabled = true,
+                    onClick = {
+                        onDismiss()
+                        onPlayOn?.invoke(tv.deviceId)
+                    },
+                )
+            }
+            if (onPlayOn != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
                             onDismiss()
-                            onPlayInBrowser()
+                            onPlayOn(null)
                         }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -213,8 +227,11 @@ fun CastDeviceChooserDialog(
                     }
                 }
             }
-            val all: List<CastTarget> = googleTargets + dlnaTargets
-            if (all.isEmpty()) {
+            // A TV that has ARVIO plays there (above), not through its plain cast receiver.
+            val all: List<CastTarget> = (googleTargets + dlnaTargets).filterNot { target ->
+                arvioTvs.any { it.name.trim().equals(target.name.trim(), ignoreCase = true) }
+            }
+            if (all.isEmpty() && (scanning || arvioTvs.isEmpty())) {
                 Text(
                     text = if (scanning) stringResource(R.string.cast_chooser_searching)
                     else stringResource(R.string.cast_chooser_none_found),

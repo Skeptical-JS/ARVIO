@@ -66,6 +66,9 @@ export const REMOTE_COMMAND_TYPES: readonly RemoteCommandType[] = [
   "subtitle", "audio", "next", "close", "playMedia"
 ];
 
+/** The `platform` the Android app reports on a TV. */
+export const TV_PLATFORM = "android-tv";
+
 export type RemoteTrack = { id: string; label: string; lang?: string };
 
 export type RemotePlayerState = "idle" | "loading" | "playing" | "paused" | "buffering" | "ended" | "error";
@@ -94,10 +97,13 @@ export type RemotePlayerStatus = {
 export type RemoteDeviceSummary = {
   deviceId: string;
   name: string;
-  kind: "web";
+  /** A browser tab, or the ARVIO app on a TV. */
+  kind: "web" | "tv";
   platform?: string;
   online: boolean;
   lastSeenAt: number;
+  /** The profile in use in the tab commands go to; null when none is open there. */
+  profileId: string | null;
   status: RemotePlayerStatus | null;
 };
 
@@ -117,6 +123,8 @@ export type RemoteAckError =
   | "not_playing"
   | "unsupported"
   | "disabled"
+  /** A TV app that is closed and not allowed to open itself. */
+  | "cannot_open"
   | "invalid_command"
   | "failed";
 

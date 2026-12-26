@@ -194,6 +194,8 @@ android {
             buildConfigField("Boolean", "RECORDING_FOREGROUND_SERVICE", "false")
             // Saving add-on sources to the device is limited to the GitHub APK.
             buildConfigField("Boolean", "OFFLINE_DOWNLOADS_ENABLED", "false")
+            // The TV receiver only runs while the app is open (no special-use service on Play).
+            buildConfigField("Boolean", "TV_RECEIVER_SERVICE", "false")
         }
         create("sideload") {
             dimension = "distribution"
@@ -209,6 +211,7 @@ android {
             // Sideload keeps the original keep-everything R8 rules; Play optimizes app code.
             proguardFile("proguard-sideload-keep.pro")
             buildConfigField("Boolean", "OFFLINE_DOWNLOADS_ENABLED", "true")
+            buildConfigField("Boolean", "TV_RECEIVER_SERVICE", "true")
         }
     }
 

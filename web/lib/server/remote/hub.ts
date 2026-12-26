@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
   REMOTE_LIMITS,
+  TV_PLATFORM,
   type RemoteCommand,
   type RemoteCommandAck,
   type RemoteCommandEnvelope,
@@ -44,7 +45,7 @@ export interface ReceiverConnection {
   activeSeq: number;
 }
 
-interface TabStatus { status: RemotePlayerStatus | null; seq: number }
+interface TabStatus { status: RemotePlayerStatus | null; profileId: string | null; seq: number }
 
 interface Device {
   deviceId: string;
@@ -195,13 +196,14 @@ export class RemoteHub {
     return best;
   }
 
-  private effectiveStatus(device: Device): RemotePlayerStatus | null {
+  /** What the tab commands go to last posted, or the newest post while that tab has none. */
+  private effectivePost(device: Device): TabStatus | null {
     const target = this.target(device);
     const own = target ? device.statuses.get(target.tabId) : undefined;
-    if (own) return own.status;
+    if (own) return own;
     let newest: TabStatus | null = null;
     for (const entry of device.statuses.values()) if (!newest || entry.seq > newest.seq) newest = entry;
-    return newest?.status ?? null;
+    return newest;
   }
 
   /** POST /api/remote/status. False only when the device list is full. */
@@ -211,7 +213,7 @@ export class RemoteHub {
       (body.platform !== undefined && body.platform !== known.platform);
     const device = this.deviceFor(body.deviceId, body.name, body.platform);
     if (!device) return false;
-    const before = this.effectiveStatus(device);
+    const before = this.effectivePost(device);
     const now = this.now();
     const connection = device.connections.get(body.tabId);
     if (connection && body.active) {
@@ -219,16 +221,17 @@ export class RemoteHub {
       connection.activeSeq = ++this.seq;
     }
     device.statuses.delete(body.tabId);
-    device.statuses.set(body.tabId, { status: body.status, seq: ++this.seq });
+    device.statuses.set(body.tabId, { status: body.status, profileId: body.profileId, seq: ++this.seq });
     while (device.statuses.size > MAX_TAB_STATUSES) {
       const oldest = [...device.statuses.entries()].find(([tabId]) => !device.connections.has(tabId)) ?? [...device.statuses.entries()][0];
       device.statuses.delete(oldest[0]);
     }
     device.lastSeenAt = now;
-    const after = this.effectiveStatus(device);
-    if (listChanged) this.devicesChanged(device.deviceId);
-    if (after !== before || this.target(device)?.tabId === body.tabId) {
-      this.broadcast(device.deviceId, "status", { deviceId: device.deviceId, status: after });
+    const after = this.effectivePost(device);
+    const profileChanged = (after?.profileId ?? null) !== (before?.profileId ?? null);
+    if (listChanged || profileChanged) this.devicesChanged(device.deviceId);
+    if (after?.status !== before?.status || this.target(device)?.tabId === body.tabId) {
+      this.broadcast(device.deviceId, "status", { deviceId: device.deviceId, status: after?.status ?? null });
     }
     return true;
   }
@@ -252,15 +255,17 @@ export class RemoteHub {
 
   private summary(device: Device): RemoteDeviceSummary {
     const online = device.connections.size > 0;
+    const post = this.effectivePost(device);
     return {
       deviceId: device.deviceId,
       name: device.name,
-      kind: "web",
+      kind: device.platform === TV_PLATFORM ? "tv" : "web",
       ...(device.platform ? { platform: device.platform } : {}),
       online,
       // An online device is being seen right now.
       lastSeenAt: online ? this.now() : device.lastSeenAt,
-      status: this.effectiveStatus(device)
+      profileId: post?.profileId ?? null,
+      status: post?.status ?? null
     };
   }
 
