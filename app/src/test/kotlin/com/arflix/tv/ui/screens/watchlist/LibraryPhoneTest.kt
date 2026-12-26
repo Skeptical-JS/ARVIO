@@ -48,6 +48,12 @@ class LibraryPhoneTest : LibraryScreenFixture() {
         verify { model.selectSource("tracker_trakt_watchlist") }
     }
 
+    @Test fun avatarMenuOpensDownloadsEvenWhenItsTabIsHidden() {
+        show(openDownloads = true, tabChoices = mapOf("downloads" to false))
+        compose.onNodeWithTag("library-overview").assertDoesNotExist()
+        compose.onNodeWithTag("download-group-TV_100088").assertExists()
+    }
+
     @Test fun downloadsGroupEpisodesAndPlay() {
         show()
         compose.onNodeWithTag("library-tab-downloads").performClick()

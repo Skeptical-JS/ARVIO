@@ -122,7 +122,8 @@ internal fun LibrarySection.title(): String =
     }
 /**
  * The tabs the Library shows: the profile's choices, else the defaults (Homeserver only with a
- * connected server). [forceCalendar] keeps Calendar when the Library was opened on it. Never empty.
+ * connected server). [forceCalendar] and [forceDownloads] keep the tab the Library was opened on.
+ * Never empty.
  * With [overview] the All page leads them.
  */
 internal fun libraryVisibleSections(
@@ -130,11 +131,13 @@ internal fun libraryVisibleSections(
     hasHomeServer: Boolean,
     downloadsAvailable: Boolean,
     forceCalendar: Boolean = false,
+    forceDownloads: Boolean = false,
     overview: Boolean = false,
 ): List<LibrarySection> = (if (overview) listOf(LibrarySection.OVERVIEW) else emptyList()) +
     LibrarySection.entries.filter {
         it != LibrarySection.OVERVIEW &&
-            (isLibraryTabVisible(it.id, choices, hasHomeServer, downloadsAvailable) || (forceCalendar && it == LibrarySection.CALENDAR))
+            (isLibraryTabVisible(it.id, choices, hasHomeServer, downloadsAvailable) || (forceCalendar && it == LibrarySection.CALENDAR) ||
+                (forceDownloads && downloadsAvailable && it == LibrarySection.DOWNLOADS))
     }.ifEmpty { listOf(LibrarySection.WATCHLISTS) }
 internal val LibraryTabsTopInset = AppTopBarHeight - 8.dp
 @OptIn(ExperimentalFoundationApi::class)
@@ -172,7 +175,8 @@ fun WatchlistScreen(
     calendarViewModel: ReleaseCalendarViewModel? = null,
     onCalendarOpenRelease: ((com.arflix.tv.data.model.CalendarRelease) -> Unit)? = null,
     onPlayDownload: (com.arflix.tv.download.OfflineDownload) -> Unit = {},
-    openCalendar: Boolean = false
+    openCalendar: Boolean = false,
+    openDownloads: Boolean = false
 ) {
     val rawState by viewModel.uiState.collectAsStateWithLifecycle()
     val rawHomeServers by viewModel.libraryState.collectAsStateWithLifecycle()
@@ -193,11 +197,15 @@ fun WatchlistScreen(
     val hasHomeServer by viewModel.hasHomeServer.collectAsStateWithLifecycle()
     // Downloads exist in the GitHub APK and belong to a profile.
     val downloadsAvailable = com.arflix.tv.download.OfflineDownloadService.isAvailable && currentProfile != null
-    val visibleSections = remember(tabChoices, hasHomeServer, downloadsAvailable, openCalendar) {
-        libraryVisibleSections(tabChoices, hasHomeServer, downloadsAvailable, forceCalendar = openCalendar, overview = true)
+    val visibleSections = remember(tabChoices, hasHomeServer, downloadsAvailable, openCalendar, openDownloads) {
+        libraryVisibleSections(tabChoices, hasHomeServer, downloadsAvailable, forceCalendar = openCalendar,
+            forceDownloads = openDownloads, overview = true)
     }
-    var chosenSection by rememberSaveable(openCalendar) { mutableStateOf(
-        if (openCalendar) LibrarySection.CALENDAR else LibrarySection.OVERVIEW) }
+    var chosenSection by rememberSaveable(openCalendar, openDownloads) { mutableStateOf(when {
+        openCalendar -> LibrarySection.CALENDAR
+        openDownloads -> LibrarySection.DOWNLOADS
+        else -> LibrarySection.OVERVIEW
+    }) }
     // A hidden tab falls back to the first one shown, without forgetting the choice: the
     // Homeserver tab comes back once the server's connection is read.
     val section = if (chosenSection in visibleSections) chosenSection else visibleSections.first()

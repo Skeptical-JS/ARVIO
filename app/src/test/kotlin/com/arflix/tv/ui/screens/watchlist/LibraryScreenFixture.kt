@@ -91,7 +91,8 @@ abstract class LibraryScreenFixture {
 
     private fun uri(name: String) = File(art, name).toURI().toString()
 
-    protected fun show(device: DeviceType = DeviceType.PHONE, online: Boolean = true) {
+    protected fun show(device: DeviceType = DeviceType.PHONE, online: Boolean = true, openDownloads: Boolean = false,
+        tabChoices: Map<String, Boolean> = emptyMap()) {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val capabilities = ShadowNetworkCapabilities.newInstance()
         if (online) shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -119,7 +120,7 @@ abstract class LibraryScreenFixture {
         every { model.iptvLibraryState } returns MutableStateFlow(IptvLibraryUiState())
         every { model.logoUrls } returns MutableStateFlow(titles.associate { watchlistLogoKey(it) to uri("${it.id}-logo.png") })
         every { model.hasHomeServer } returns MutableStateFlow(true)
-        every { model.libraryTabChoices } returns MutableStateFlow(emptyMap())
+        every { model.libraryTabChoices } returns MutableStateFlow(tabChoices)
         every { model.kidsFilterState } returns MutableStateFlow(KidsContentFilter.State(null, "US", emptyMap()))
         every { model.applyKidsFilter(any<WatchlistUiState>(), any()) } answers { firstArg() }
         every { model.applyKidsFilter(any<HomeLibraryUiState>(), any()) } answers { firstArg() }
@@ -153,7 +154,7 @@ abstract class LibraryScreenFixture {
                     val saved = rememberSaveableStateHolder()
                     if (inLibrary) saved.SaveableStateProvider("library") { BoxWithConstraints(Modifier.fillMaxSize()) {
                         WatchlistScreen(model, currentProfile = Profile(id = "p", name = "Ada", avatarColor = 0xFF2475BD),
-                            onNavigateToDetails = { _, id -> opened += id }, onPlayDownload = { played += it.id })
+                            onNavigateToDetails = { _, id -> opened += id }, onPlayDownload = { played += it.id }, openDownloads = openDownloads)
                         // Wide screens have a rail at the side instead, which the app lays out.
                         if (device != DeviceType.TV && maxWidth < maxHeight) AppBottomBar(currentRoute = "watchlist", onNavigate = {}, modifier = Modifier.align(Alignment.BottomCenter))
                     } }

@@ -30,6 +30,8 @@ class LibraryTabsTest {
         val hidden = all.associate { it.id to false }
         assertEquals(listOf(LibrarySection.WATCHLISTS), libraryVisibleSections(hidden, true, true))
         assertEquals(listOf(LibrarySection.CALENDAR), libraryVisibleSections(hidden, true, true, forceCalendar = true))
+        assertEquals(listOf(LibrarySection.DOWNLOADS), libraryVisibleSections(hidden, true, true, forceDownloads = true))
+        assertEquals(listOf(LibrarySection.WATCHLISTS), libraryVisibleSections(hidden, true, false, forceDownloads = true))
         assertEquals(listOf(LibrarySection.WATCHLISTS, LibrarySection.LISTS),
             libraryVisibleSections(mapOf("calendar" to false), false, false))
     }
