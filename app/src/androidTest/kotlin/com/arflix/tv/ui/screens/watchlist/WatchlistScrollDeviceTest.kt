@@ -54,17 +54,17 @@ class WatchlistScrollDeviceTest {
         }
     }
 
-    @Test fun longSidebarCanSelectLastServerLibrary() {
+    @Test fun longSourceMenuCanSelectLastServerLibrary() {
         show(DeviceType.TV)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performClick()
         val tag = "library-source-server_EMBY-29"
-        compose.onNodeWithTag("library-sources").performScrollToNode(hasTestTag(tag))
-        compose.onNodeWithTag(tag).performClick()
+        compose.onNode(hasAnyAncestor(hasTestTag("library-source-picker")) and hasClickAction()).performClick()
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("EMBY-29", state.value.selectedSourceRef) }
     }
     @Test fun landscapeGridNavigatesByRemoteWithoutHorizontalLayoutJump() {
         show(DeviceType.TV)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performClick()
         val card = compose.onAllNodes(hasAnyAncestor(hasTestTag("library-card-0")) and hasClickAction()).onFirst()
         card.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         keys(listOf(Key.DirectionRight))
@@ -81,7 +81,7 @@ class WatchlistScrollDeviceTest {
             val size = (state.value.items.size + 60).coerceAtMost(185)
             state.value = state.value.copy(items = items(size), hasMore = size < 185, isLoadingMore = false)
         }
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performClick()
         compose.runOnIdle { state.value = state.value.copy(hasMore = true) }
         val grid = compose.onNodeWithTag("library-grid")
         grid.performScrollToIndex(55)
@@ -96,7 +96,7 @@ class WatchlistScrollDeviceTest {
     @Test fun mobilePaginationDoesNotResetScrollToFirstItem() = verifyAppend(false)
     private fun verifyAppend(poster: Boolean) {
         show(DeviceType.PHONE, poster)
-        compose.onNodeWithText("Homeserver").performClick()
+        compose.onNodeWithTag("library-tab-servers").performScrollTo().performClick()
         val grid = compose.onNodeWithTag("library-grid")
         grid.performScrollToIndex(30)
         val before = grid.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()

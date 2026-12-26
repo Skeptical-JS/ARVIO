@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Offline downloads (GitHub APK build, phones and tablets) -->
+    <!-- Offline downloads (GitHub APK build) -->
     <string name="downloads_title">Downloads</string>
-    <string name="downloads_settings_desc">Films and episodes saved to watch offline</string>
     <string name="downloads_empty">Nothing downloaded yet</string>
     <string name="downloads_empty_hint">Open a film or episode, choose Play, then tap the download button next to a source.</string>
-    <string name="downloads_storage">%1$s used · %2$s free</string>
     <string name="download_source">Download</string>
     <string name="download_confirm_title">Download for offline?</string>
     <string name="download_confirm_size">Size: %1$s. Free space: %2$s.</string>
@@ -22,7 +20,6 @@
     <string name="download_retry">Retry</string>
     <string name="download_delete">Delete</string>
     <string name="download_play">Play</string>
-    <string name="download_delete_confirm">Delete this download?</string>
     <string name="download_progress">%1$s of %2$s</string>
     <string name="download_status_queued">Waiting</string>
     <string name="download_status_downloading">Downloading</string>
@@ -40,4 +37,10 @@
     <string name="download_error_unsupported">This source is a stream playlist, not a file. Pick another source.</string>
     <string name="download_error_failed">Download failed: %1$s</string>
     <string name="download_error_disk_full">Not enough free space on this device.</string>
+    <!-- TV -->
+    <string name="downloads_empty_hint_tv">Open a film or episode, choose a source, and hold OK on it to download it here.</string>
+    <string name="downloads_storage_short">%1$s used · %2$s free</string>
+    <string name="download_hold_hint">Hold OK to download</string>
+    <string name="download_play_episode">Play %1$s</string>
+    <string name="download_cancel_download">Cancel download</string>
 </resources>

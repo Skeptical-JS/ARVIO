@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The Library's tab editor -->
-    <string name="library_tabs_edit">Edit tabs</string>
     <string name="library_tabs_hint">Choose the tabs the Library shows for this profile.</string>
     <string name="library_tabs_servers_auto">Shown only while a home server is connected</string>
     <string name="library_tabs_reset">Reset to default</string>

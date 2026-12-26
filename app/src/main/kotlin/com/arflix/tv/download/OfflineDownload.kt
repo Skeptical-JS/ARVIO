@@ -24,6 +24,8 @@ data class OfflineDownload(
     val tmdbSeason: Int? = null,
     val tmdbEpisode: Int? = null,
     val posterUrl: String? = null,
+    /** Wide artwork for TV; missing on downloads made before TV had them. */
+    val backdropUrl: String? = null,
     /** The source as the add-on listed it; resolved again whenever a download (re)starts. */
     val stream: StreamSource,
     val sourceLabel: String = "",
