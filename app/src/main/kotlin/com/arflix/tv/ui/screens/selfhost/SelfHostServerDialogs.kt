@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,7 +100,8 @@ fun SelfHostServerDialogs(
             isWorking = state.isWorking,
             status = state.status,
             error = state.error,
-            onConnect = viewModel::connect,
+            onConnect = { url, password -> viewModel.connect(url, password) },
+            onPhoneLogin = { login -> viewModel.connect(login) },
             onDismiss = viewModel::dismissConnectDialog
         )
     }
@@ -109,6 +111,7 @@ fun SelfHostServerDialogs(
 private fun SelfHostModalCard(
     onDismiss: () -> Unit,
     onKey: (androidx.compose.ui.input.key.KeyEvent) -> Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp = 600.dp,
     content: @Composable () -> Unit
 ) {
     val touchDevice = LocalDeviceType.current.isTouchDevice()
@@ -127,8 +130,10 @@ private fun SelfHostModalCard(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(if (touchDevice) 0.92f else 1f)
-                    .widthIn(max = 600.dp)
+                    .then(
+                        if (touchDevice) Modifier.fillMaxWidth(0.92f).widthIn(max = maxWidth)
+                        else Modifier.widthIn(max = maxWidth).fillMaxWidth()
+                    )
                     .then(
                         if (touchDevice) Modifier
                             .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.88f)
@@ -243,42 +248,51 @@ private fun SelfHostTextField(
     }
 }
 
-/** The server address and password. Focus order on a TV: 0 address, 1 password, 2 cancel, 3 connect. */
+/**
+ * The server address and password; on a TV also a code to log in with a phone instead. Focus
+ * order on a TV: -1 the code (nothing to press; keeps the keyboard away from it), 0 address,
+ * 1 password, 2 cancel, 3 connect.
+ */
 @Composable
-private fun SelfHostConnectModal(
+internal fun SelfHostConnectModal(
     isWorking: Boolean,
     status: String?,
     error: String?,
     onConnect: (String, String) -> Unit,
+    onPhoneLogin: (com.arflix.tv.data.selfhost.TvLogin) -> Unit,
     onDismiss: () -> Unit
 ) {
     val touchDevice = LocalDeviceType.current.isTouchDevice()
     var url by rememberSaveable { mutableStateOf("") }
     // Not saveable: a password must not end up in the saved instance state.
     var password by remember { mutableStateOf("") }
-    var focusedIndex by remember { mutableIntStateOf(0) }
+    var focusedIndex by remember { mutableIntStateOf(if (touchDevice) 0 else -1) }
+    val codeRequester = remember { FocusRequester() }
     val urlRequester = remember { FocusRequester() }
     val passwordRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) { if (!touchDevice) runCatching { urlRequester.requestFocus() } }
-    LaunchedEffect(focusedIndex) {
-        if (touchDevice) return@LaunchedEffect
-        when (focusedIndex) {
-            0 -> runCatching { urlRequester.requestFocus() }
-            1 -> runCatching { passwordRequester.requestFocus() }
-        }
-    }
+    val loginLink = if (touchDevice) null else rememberTvLoginLink(
+        onSession = onPhoneLogin,
+        onPassword = { address, sentPassword ->
+            url = address
+            password = sentPassword
+            onConnect(address, sentPassword)
+        },
+    )
 
     SelfHostModalCard(
         onDismiss = onDismiss,
+        maxWidth = if (loginLink != null) 880.dp else 600.dp,
         onKey = { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                 Key.Back, Key.Escape -> { onDismiss(); true }
-                Key.DirectionUp -> { focusedIndex = if (focusedIndex >= 2) 1 else 0; true }
-                Key.DirectionDown -> { when (focusedIndex) { 0 -> focusedIndex = 1; 1 -> focusedIndex = 3 }; true }
+                Key.DirectionUp -> { focusedIndex = if (focusedIndex >= 2) 1 else (focusedIndex - 1).coerceAtLeast(-1); true }
+                Key.DirectionDown -> { when (focusedIndex) { -1 -> focusedIndex = 0; 0 -> focusedIndex = 1; 1 -> focusedIndex = 3 }; true }
                 Key.DirectionLeft -> { if (focusedIndex == 3) focusedIndex = 2; focusedIndex >= 2 }
                 Key.DirectionRight -> { if (focusedIndex == 2) focusedIndex = 3; focusedIndex >= 2 }
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> when (focusedIndex) {
+                    // Would reach the backdrop, which closes the dialog.
+                    -1 -> true
                     2 -> { onDismiss(); true }
                     3 -> { if (!isWorking) onConnect(url, password); true }
                     else -> false
@@ -287,80 +301,98 @@ private fun SelfHostConnectModal(
             }
         }
     ) {
-        Text(
-            text = stringResource(R.string.selfhost_connect_title),
-            style = ArflixTypography.sectionTitle,
-            color = TextPrimary,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        Text(
-            text = stringResource(R.string.selfhost_connect_desc),
-            style = ArflixTypography.caption,
-            color = TextSecondary,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
-        )
-        SelfHostTextField(
-            label = stringResource(R.string.selfhost_address_label),
-            value = url,
-            onValueChange = { url = it },
-            placeholder = stringResource(R.string.selfhost_address_placeholder),
-            focused = focusedIndex == 0,
-            enabled = !isWorking,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = {
-                focusedIndex = 1
-                runCatching { passwordRequester.requestFocus() }
-            }),
-            focusRequester = urlRequester,
-            onFocused = { if (touchDevice) focusedIndex = 0 }
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        SelfHostTextField(
-            label = stringResource(R.string.selfhost_password_label),
-            value = password,
-            onValueChange = { password = it },
-            placeholder = stringResource(R.string.selfhost_password_placeholder),
-            focused = focusedIndex == 1,
-            enabled = !isWorking,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { if (!isWorking) onConnect(url, password) }),
-            focusRequester = passwordRequester,
-            onFocused = { if (touchDevice) focusedIndex = 1 }
-        )
-
-        val message = if (isWorking) status else error
-        if (!message.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = message,
-                style = ArflixTypography.caption,
-                color = if (isWorking) TextSecondary else ErrorRed,
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (!touchDevice) Box(modifier = Modifier.focusRequester(codeRequester).focusable())
+        // In the dialog, so that what it focuses is there already.
+        LaunchedEffect(focusedIndex) {
+            if (touchDevice) return@LaunchedEffect
+            when (focusedIndex) {
+                -1 -> runCatching { codeRequester.requestFocus() }
+                0 -> runCatching { urlRequester.requestFocus() }
+                1 -> runCatching { passwordRequester.requestFocus() }
+            }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            SelfHostButton(
-                text = stringResource(R.string.cancel),
-                focused = focusedIndex == 2,
-                primary = false,
-                enabled = !isWorking,
-                modifier = Modifier.weight(1f),
-                onClick = onDismiss
-            )
-            SelfHostButton(
-                text = stringResource(if (isWorking) R.string.selfhost_connecting else R.string.selfhost_connect),
-                focused = focusedIndex == 3,
-                primary = true,
-                enabled = !isWorking,
-                modifier = Modifier.weight(1f),
-                onClick = { onConnect(url, password) }
-            )
+            if (loginLink != null) TvLoginPanel(loginLink, Modifier.width(220.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.selfhost_connect_title),
+                    style = ArflixTypography.sectionTitle,
+                    color = TextPrimary,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                Text(
+                    text = stringResource(R.string.selfhost_connect_desc),
+                    style = ArflixTypography.caption,
+                    color = TextSecondary,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                )
+                SelfHostTextField(
+                    label = stringResource(R.string.selfhost_address_label),
+                    value = url,
+                    onValueChange = { url = it },
+                    placeholder = stringResource(R.string.selfhost_address_placeholder),
+                    focused = focusedIndex == 0,
+                    enabled = !isWorking,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = {
+                        focusedIndex = 1
+                        runCatching { passwordRequester.requestFocus() }
+                    }),
+                    focusRequester = urlRequester,
+                    onFocused = { if (touchDevice) focusedIndex = 0 }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SelfHostTextField(
+                    label = stringResource(R.string.selfhost_password_label),
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = stringResource(R.string.selfhost_password_placeholder),
+                    focused = focusedIndex == 1,
+                    enabled = !isWorking,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (!isWorking) onConnect(url, password) }),
+                    focusRequester = passwordRequester,
+                    onFocused = { if (touchDevice) focusedIndex = 1 }
+                )
+
+                val message = if (isWorking) status else error
+                if (!message.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = message,
+                        style = ArflixTypography.caption,
+                        color = if (isWorking) TextSecondary else ErrorRed,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    SelfHostButton(
+                        text = stringResource(R.string.cancel),
+                        focused = focusedIndex == 2,
+                        primary = false,
+                        enabled = !isWorking,
+                        modifier = Modifier.weight(1f),
+                        onClick = onDismiss
+                    )
+                    SelfHostButton(
+                        text = stringResource(if (isWorking) R.string.selfhost_connecting else R.string.selfhost_connect),
+                        focused = focusedIndex == 3,
+                        primary = true,
+                        enabled = !isWorking,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onConnect(url, password) }
+                    )
+                }
+            }
         }
     }
 }

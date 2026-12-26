@@ -147,6 +147,14 @@
                 <data android:scheme="arvio" android:host="install-pack" />
             </intent-filter>
 
+            <!-- The page behind a TV's login code: arvio://tv-login?host=...; asks before it does anything. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arvio" android:host="tv-login" />
+            </intent-filter>
+
             <!-- Stremio addon install links: stremio://host/.../manifest.json -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -2419,7 +2419,7 @@
     <string name="remote_picker_choose_device">Choose a device</string>
     <string name="remote_devices_empty">No devices found</string>
     <string name="remote_devices_empty_hint">Open ARVIO on a TV signed in to %1$s, or open %1$s in a browser and keep the tab open.</string>
-    <string name="remote_picker_empty_hint">Open ARVIO with this profile on a TV signed in to %1$s, or open %1$s in a browser and keep the tab open.</string>
+    <string name="remote_picker_empty_hint">Open ARVIO on a TV signed in to %1$s, or open %1$s in a browser with this profile and keep the tab open. A device using another profile isn\'t listed.</string>
     <string name="remote_device_offline">Offline</string>
     <string name="remote_device_last_used">Last used</string>
     <string name="remote_device_idle">Nothing playing</string>
@@ -2432,7 +2432,7 @@
     <string name="remote_play_on_no_answer">Sent. The device hasn\'t answered yet.</string>
     <string name="remote_error_profile_locked">That profile has a PIN. Unlock it on that device first.</string>
     <string name="remote_error_different_profile">That device is using another profile. Switch it to this profile to continue there.</string>
-    <string name="remote_error_no_profile">Choose a profile on that device first.</string>
+    <string name="remote_error_no_profile">This profile isn\'t on that device yet. Open ARVIO there once so it can sync.</string>
     <string name="remote_error_kids_blocked">That title isn\'t available on that device\'s kids profile.</string>
     <string name="remote_error_not_playing">Nothing is playing on that device.</string>
     <string name="remote_error_cannot_open">ARVIO is closed on that TV. Open it there and allow it to open itself when it asks.</string>
@@ -2471,6 +2471,22 @@
     <!-- The TV side: shown on the TV that a phone plays on -->
     <string name="tv_receiver_channel">Play from your phone</string>
     <string name="tv_receiver_notification">Ready to play from your phone</string>
+    <string name="tv_login_qr_title">Log in with your phone</string>
+    <string name="tv_login_qr_hint">Scan with your phone\'s camera, on the same Wi-Fi as this TV.</string>
+    <string name="tv_login_code">Code: %1$s</string>
+    <string name="tv_login_page_title">Log your TV in to your ARVIO server</string>
+    <string name="tv_login_page_hint">ARVIO on this phone can log the TV in for you. No password needed.</string>
+    <string name="tv_login_page_open_app">Log in with ARVIO</string>
+    <string name="tv_login_page_or_type">Or type your server\'s details here:</string>
+    <string name="tv_login_page_sent">Sent ✓. Look at the TV.</string>
+    <string name="tv_login_confirm_title">Log in this TV?</string>
+    <string name="tv_login_confirm_text">The TV will have full access to your server %1$s. Only continue if the TV shows the code %2$s.</string>
+    <string name="tv_login_confirm">Log in TV</string>
+    <string name="tv_login_retry">Try again</string>
+    <string name="tv_login_sending">Logging the TV in…</string>
+    <string name="tv_login_sent">Done. The TV finishes by itself; look there if it asks something.</string>
+    <string name="tv_login_failed">That didn\'t work. Check that the TV still shows the code, and that this phone is on the same Wi-Fi and can reach your server.</string>
+    <string name="tv_login_no_server">This phone isn\'t logged in to your own server. Connect it in Settings first, or type the server\'s details on the page you came from.</string>
     <string name="tv_open_permission_title">Open ARVIO from your phone?</string>
     <string name="tv_open_permission_text">Your phone can start a film on this TV even when ARVIO is closed. Android needs your permission for that: turn on “Display over other apps” for ARVIO on the next screen.</string>
     <string name="tv_open_permission_allow">Open settings</string>

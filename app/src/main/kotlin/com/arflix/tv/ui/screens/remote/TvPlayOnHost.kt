@@ -42,9 +42,9 @@ import com.arflix.tv.data.remote.RemoteMediaType
 import com.arflix.tv.data.remote.TvOpenPermission
 import com.arflix.tv.data.remote.TvPlayRequest
 import com.arflix.tv.data.remote.TvRemoteState
-import com.arflix.tv.data.remote.toPlayableTvSource
 import com.arflix.tv.data.selfhost.SelfHostServer
 import com.arflix.tv.navigation.Screen
+import com.arflix.tv.ui.screens.player.PhoneSentTitle
 import com.arflix.tv.ui.screens.player.PickedSourceHandoff
 import com.arflix.tv.ui.theme.BackgroundElevated
 import kotlinx.coroutines.delay
@@ -52,8 +52,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * "Play on" for this TV: opens the title a phone sent ([TvRemoteState.pendingPlay]) and tells
- * the receiver which profile is open. [onOpenProfile] marks the last used profile as picked
- * when a title arrives on the profile picker; the receiver never lets a PIN profile get here.
+ * the receiver which profile is open. The receiver has already made the phone's profile the
+ * active one; [onOpenProfile] marks it as picked, as choosing it on the profile picker does.
  */
 @Composable
 internal fun TvPlayOnHost(
@@ -70,17 +70,18 @@ internal fun TvPlayOnHost(
     val request by TvRemoteState.pendingPlay.collectAsState()
     LaunchedEffect(request, activeProfile?.id, currentRoute != null) {
         val play = request ?: return@LaunchedEffect
-        if (currentRoute == null || activeProfile == null) return@LaunchedEffect
-        val open = activeProfile.id == play.profileId && (sessionProfileId == activeProfile.id || !activeProfile.isLocked)
         val fresh = SystemClock.elapsedRealtime() - play.receivedAtMs <= TvRemoteState.PLAY_REQUEST_MAX_AGE_MS
-        if (open && fresh) {
+        // The switch to the phone's profile may reach this screen a moment after the request.
+        if (fresh && (currentRoute == null || activeProfile?.id != play.profileId)) return@LaunchedEffect
+        if (fresh) {
             if (play.afterStalePlayer) {
                 withTimeoutOrNull(STALE_PLAYER_EXIT_MS) {
                     while (navController.currentDestination?.route?.startsWith("player") == true) delay(100L)
                 }
             }
-            onOpenProfile(activeProfile.id)
-            navController.openRemoteTitle(play)
+            val profileChanges = sessionProfileId != play.profileId
+            onOpenProfile(play.profileId)
+            navController.openRemoteTitle(play, profileChanges)
         }
         TvRemoteState.pendingPlay.compareAndSet(play, null)
     }
@@ -91,13 +92,14 @@ internal fun TvPlayOnHost(
 
 private const val STALE_PLAYER_EXIT_MS = 3_000L
 
-private fun NavHostController.openRemoteTitle(request: TvPlayRequest) {
-    if (currentDestination?.route == Screen.ProfileSelection.route) {
-        // Back from the player then leads to Home, as after picking the profile by hand.
-        navigate(Screen.Home.route) { popUpTo(Screen.ProfileSelection.route) { inclusive = true } }
+private fun NavHostController.openRemoteTitle(request: TvPlayRequest, profileChanges: Boolean) {
+    if (profileChanges || currentDestination?.route == Screen.ProfileSelection.route) {
+        // Back from the player then leads to this profile's Home; no screen of another profile stays.
+        navigate(Screen.Home.route) { popUpTo(graph.id) { inclusive = true } }
     }
     val media = request.command.media
     val mediaType = if (media.mediaType == RemoteMediaType.TV) MediaType.TV else MediaType.MOVIE
+    PhoneSentTitle.put(mediaType, media.tmdbId)
     if (mediaType == MediaType.TV && (media.season == null || media.episode == null)) {
         // No episode named: the details page picks the next one, as its Play button does.
         navigate(Screen.Details.createRoute(mediaType, media.tmdbId, autoPlay = true)) {
@@ -105,9 +107,9 @@ private fun NavHostController.openRemoteTitle(request: TvPlayRequest) {
         }
         return
     }
-    val source = request.command.stream?.toPlayableTvSource()
+    val source = request.source
     if (source != null) PickedSourceHandoff.put(source, listOf(source))
-    val stream = request.command.stream
+    val stream = request.preferred
     navigate(
         Screen.Player.createRoute(
             mediaType = mediaType,

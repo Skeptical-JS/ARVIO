@@ -8,6 +8,7 @@ import com.arflix.tv.data.repository.AuthRepository
 import com.arflix.tv.data.repository.CloudSyncRepository
 import com.arflix.tv.data.selfhost.SelfHostFirstConnect
 import com.arflix.tv.data.selfhost.SelfHostServer
+import com.arflix.tv.data.selfhost.TvLogin
 import com.arflix.tv.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -72,13 +73,20 @@ class SelfHostServerViewModel @Inject constructor(
         _uiState.update { it.copy(showConnectDialog = false, error = null, status = null) }
     }
 
-    fun connect(rawUrl: String, password: String) {
+    fun connect(rawUrl: String, password: String) = connect { authRepository.requestSelfHostSession(rawUrl, password) }
+
+    /** Connects this TV with the session a phone sent it. */
+    fun connect(login: TvLogin) = connect {
+        Result.success(AuthRepository.SelfHostSession(login.baseUrl, login.accessToken, login.refreshToken))
+    }
+
+    private fun connect(requestSession: suspend () -> Result<AuthRepository.SelfHostSession>) {
         if (_uiState.value.isWorking || SelfHostServer.isActive) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isWorking = true, error = null, status = context.getString(R.string.selfhost_status_connecting))
             }
-            val session = authRepository.requestSelfHostSession(rawUrl, password).getOrElse { error ->
+            val session = requestSession().getOrElse { error ->
                 fail(error.message)
                 return@launch
             }

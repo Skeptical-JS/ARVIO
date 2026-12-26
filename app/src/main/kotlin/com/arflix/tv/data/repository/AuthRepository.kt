@@ -972,6 +972,41 @@ class AuthRepository @Inject constructor(
     class SelfHostConnectException(message: String) : Exception(message)
 
     /**
+     * Logs the TV behind [link] in to this phone's server with a session of its own, made from
+     * this phone's (which stays valid). False when the server or the TV didn't take it.
+     */
+    suspend fun logInTv(link: com.arflix.tv.data.selfhost.TvLoginLink): Boolean {
+        val baseUrl = SelfHostServer.current() ?: return false
+        val refreshToken = context.authDataStore.data.first()[PrefsKeys.REFRESH_TOKEN]
+        if (refreshToken.isNullOrBlank()) return false
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("${SelfHostServer.accountApiBaseFor(baseUrl)}/auth-refresh")
+                    .header("Cache-Control", "no-cache, no-store")
+                    .post(JSONObject().put("refresh_token", refreshToken).toString().toRequestBody(jsonMediaType))
+                    .build()
+                val session = selfHostHttpClient().newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext false
+                    JSONObject(response.body?.string().orEmpty())
+                }
+                val payload = com.arflix.tv.data.selfhost.TvLoginLink.seal(
+                    link.key, baseUrl, session.getString("access_token"), session.getString("refresh_token")
+                )
+                val handOver = Request.Builder()
+                    .url(link.sessionUrl)
+                    .post(JSONObject().put("payload", payload).toString().toRequestBody(jsonMediaType))
+                    .build()
+                selfHostHttpClient().newCall(handOver).execute().use { it.isSuccessful }
+            } catch (e: java.io.IOException) {
+                false
+            } catch (e: JSONException) {
+                false
+            }
+        }
+    }
+
+    /**
      * Asks the server at [rawUrl] for its household session (POST /api/account/auth-login), with
      * [password] when it has one (ARVIO_PASSWORD_HASH). A server without a password relies on its
      * trusted network. The password is only sent, never stored: the session replaces it.

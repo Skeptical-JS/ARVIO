@@ -10,17 +10,22 @@ import android.util.Log
 import com.arflix.tv.MainActivity
 import com.arflix.tv.data.model.MediaType
 import com.arflix.tv.data.model.Profile
+import com.arflix.tv.data.model.StreamSource
 import com.arflix.tv.data.repository.AuthRepository
+import com.arflix.tv.data.repository.CloudSyncRepository
 import com.arflix.tv.data.repository.IdleReturnCoordinator
 import com.arflix.tv.data.repository.KidsContentFilter
 import com.arflix.tv.data.repository.ProfileRepository
+import com.arflix.tv.data.repository.ProfileSwitcher
 import com.arflix.tv.data.selfhost.SelfHostServer
+import com.arflix.tv.device.StreamDeviceFit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,9 +33,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -46,7 +51,12 @@ interface TvRemotePlayer {
 /** A title a phone sent, waiting for the app's navigation to open it. */
 data class TvPlayRequest(
     val command: RemoteCommand.PlayMedia,
+    /** Already the active profile; the open app may still have to show it. */
     val profileId: String,
+    /** The phone's source, when this TV can reach and decode it; null: find one by [preferred] or rank. */
+    val source: StreamSource?,
+    /** The add-on and release to look for first; null when this TV can't decode that release. */
+    val preferred: RemoteStream?,
     /** A player left paused through an idle period is closing by itself; open this after it has. */
     val afterStalePlayer: Boolean,
     val receivedAtMs: Long,
@@ -65,17 +75,16 @@ object TvRemoteState {
 }
 
 /**
- * The profile a phone may play on: the one open in the app, or else the last one used, which
- * the app can open by itself. A profile with a PIN counts only while it is open.
+ * The profile someone is using on this TV: the one open in the app while the app is on screen or
+ * playing. Null on the profile picker or with the app closed; a phone's profile is opened then.
  */
-internal fun tvReceiverProfileId(sessionProfileId: String?, activeProfile: Profile?): String? =
-    activeProfile?.takeIf { it.id == sessionProfileId || !it.isLocked }?.id
+internal fun tvProfileInUse(sessionProfileId: String?, inForeground: Boolean, playerOpen: Boolean): String? =
+    sessionProfileId?.takeIf { inForeground || playerOpen }
 
 /** Why this TV can't take a title for [requestedProfileId], or null when it can. */
-internal fun tvPlayRefusal(requestedProfileId: String?, receiverProfileId: String?, activeProfile: Profile?): String? = when {
-    activeProfile == null -> RemoteAckErrors.NO_PROFILE
-    requestedProfileId != activeProfile.id -> RemoteAckErrors.DIFFERENT_PROFILE
-    receiverProfileId == null -> RemoteAckErrors.PROFILE_LOCKED
+internal fun tvPlayRefusal(requestedProfileId: String?, profileInUse: String?): String? = when {
+    requestedProfileId == null -> RemoteAckErrors.NO_PROFILE
+    profileInUse != null && profileInUse != requestedProfileId -> RemoteAckErrors.DIFFERENT_PROFILE
     else -> null
 }
 
@@ -93,6 +102,8 @@ class TvReceiver @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val kidsContentFilter: dagger.Lazy<KidsContentFilter>,
     private val idleReturnCoordinator: dagger.Lazy<IdleReturnCoordinator>,
+    private val profileSwitcher: dagger.Lazy<ProfileSwitcher>,
+    private val cloudSyncRepository: dagger.Lazy<CloudSyncRepository>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tabId = UUID.randomUUID().toString().replace("-", "")
@@ -156,8 +167,8 @@ class TvReceiver @Inject constructor(
     private val reports: Flow<Report> = combine(
         TvRemoteState.player, TvRemoteState.sessionProfileId, profileRepository.activeProfile, TvRemoteState.appInForeground
     ) { player, session, profile, foreground ->
-        val profileId = tvReceiverProfileId(session, profile)
-        Report(player, profileId, profile?.name?.takeIf { profileId != null }, foreground)
+        val profileId = tvProfileInUse(session, foreground, player != null)
+        Report(player, profileId, profile?.name?.takeIf { profile.id == profileId }, foreground)
     }.distinctUntilChanged()
 
     /** Posts every change at once, and the position every few seconds while playing. */
@@ -200,29 +211,49 @@ class TvReceiver @Inject constructor(
         repository.postReceiverAck(commandId, ack)
     }
 
+    /**
+     * Opens the title on the phone's profile, signing in to that profile first when nobody is
+     * using this TV. Its PIN is not asked for again: the phone sends the profile open there,
+     * which took the PIN on the phone, and only this household's devices reach this server.
+     */
     private suspend fun play(command: RemoteCommand.PlayMedia): RemoteCommandAck {
-        val profile = profileRepository.activeProfile.first()
-        val receiverProfileId = tvReceiverProfileId(TvRemoteState.sessionProfileId.value, profile)
-        tvPlayRefusal(command.profileId, receiverProfileId, profile)?.let { return refused(it) }
-        val mediaType = if (command.media.mediaType == RemoteMediaType.TV) MediaType.TV else MediaType.MOVIE
-        if (!kidsContentFilter.get().isAllowed(mediaType, command.media.tmdbId)) return refused(RemoteAckErrors.KIDS_BLOCKED)
-
         val inForeground = TvRemoteState.appInForeground.value
+        val profileInUse = tvProfileInUse(
+            TvRemoteState.sessionProfileId.value, inForeground, TvRemoteState.player.value != null
+        )
+        tvPlayRefusal(command.profileId, profileInUse)?.let { return refused(it) }
         if (!inForeground && !canOpenFromBackground(context)) {
             TvOpenPermission.askAgain(context)
             return refused(RemoteAckErrors.CANNOT_OPEN)
         }
+        val profile = findProfile(command.profileId!!) ?: return refused(RemoteAckErrors.NO_PROFILE)
+        if (profileInUse == null) profileSwitcher.get().switchTo(profile)
+        // After the switch: the filter follows the active profile.
+        val mediaType = if (command.media.mediaType == RemoteMediaType.TV) MediaType.TV else MediaType.MOVIE
+        if (!kidsContentFilter.get().isAllowed(mediaType, command.media.tmdbId)) return refused(RemoteAckErrors.KIDS_BLOCKED)
+
+        val decodable = command.stream?.takeIf { StreamDeviceFit.fits(it.formatText(), StreamDeviceFit.support(context)) }
+        val source = decodable?.toPlayableTvSource()
         val stalePlayer = onMain {
             val coordinator = idleReturnCoordinator.get()
             val playerOpen = coordinator.isPlayerOpen
             coordinator.onUserInteraction() && playerOpen
         }
         TvRemoteState.pendingPlay.value = TvPlayRequest(
-            command, receiverProfileId!!, stalePlayer, SystemClock.elapsedRealtime()
+            command, profile.id, source, decodable, stalePlayer, SystemClock.elapsedRealtime()
         )
         if (!inForeground) onMain { bringAppToFront() }
-        val exact = command.stream?.toPlayableTvSource() != null
-        return RemoteCommandAck(ok = true, mode = if (exact) RemotePlayMode.EXACT else RemotePlayMode.AUTO)
+        return RemoteCommandAck(ok = true, mode = if (source != null) RemotePlayMode.EXACT else RemotePlayMode.AUTO)
+    }
+
+    /** The household profile [id]; one made on another device a moment ago is fetched first. */
+    private suspend fun findProfile(id: String): Profile? {
+        suspend fun local() = profileRepository.getProfiles().firstOrNull { it.id == id }
+        local()?.let { return it }
+        // Not cancelled by the timeout: a half-applied pull is worse than a late one.
+        val pull = scope.async { runCatching { cloudSyncRepository.get().pullFromCloud() } }
+        withTimeoutOrNull(PROFILE_PULL_WAIT_MS) { pull.await() }
+        return local()
     }
 
     private fun bringAppToFront() {
@@ -254,6 +285,8 @@ class TvReceiver @Inject constructor(
         private const val STATUS_TICK_MS = 1_000L
         private const val STATUS_PLAYING_MS = 5_000L
         private const val WAKE_MS = 10_000L
+        /** Within the 5 s the server waits for an answer. */
+        private const val PROFILE_PULL_WAIT_MS = 3_500L
 
         /** Since Android 10 an app in the background needs "Display over other apps" to open itself. */
         fun canOpenFromBackground(context: Context): Boolean =

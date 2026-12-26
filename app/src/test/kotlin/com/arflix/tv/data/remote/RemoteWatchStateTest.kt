@@ -21,14 +21,16 @@ class RemoteWatchStateTest {
         assertEquals(100L, state.statusReceivedAt["a"])
     }
 
-    @Test fun playOnListsOnlyBrowsersOnThePhonesProfile() {
+    @Test fun playOnListsDevicesOnThePhonesProfileAndTvsNobodyUses() {
         val state = RemoteWatchState().reduce(RemoteWatchEvent.Devices(listOf(
             device("mine").copy(profileId = "p1"),
             device("other").copy(profileId = "p2"),
             device("none"),
+            device("idle-tv").copy(kind = "tv"),
+            device("busy-tv").copy(kind = "tv", profileId = "p2"),
             device("old-server").copy(reportsProfile = false),
         )), 1L)
-        assertEquals(listOf("mine", "old-server"), state.forProfile("p1").devices.map { it.deviceId })
+        assertEquals(listOf("mine", "idle-tv", "old-server"), state.forProfile("p1").devices.map { it.deviceId })
         assertEquals(listOf("old-server"), state.forProfile(null).devices.map { it.deviceId })
     }
 

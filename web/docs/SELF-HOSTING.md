@@ -152,6 +152,17 @@ tunnel of your own works too if it serves HTTPS, sets `X-Forwarded-Proto` and
 - **Without a password, Funnel visitors are refused.** This check recognises Tailscale Funnel only: other tunnels and proxies look like local traffic, so set the password before you turn them on.
 - **Keep `ALLOW_PRIVATE_PROXY=false`** on a public server, keep port 3000 itself closed, and install updates.
 
+### Log In a TV with Your Phone
+
+On the TV choose **Use my own server** (in Settings or the sign-in dialog) and
+scan the QR code with the phone's camera, on the same Wi-Fi. The page that opens
+has a **Log in with ARVIO** button: the ARVIO app on the phone, already signed in
+to this server, asks and then gives the TV a session of its own, encrypted with a
+key from the QR code. The password is never sent. Without the app, type the
+address and password on that page instead; it goes to the TV over your Wi-Fi
+unencrypted, like the TV app's other phone forms. The TV must be able to reach
+the address the phone uses, so a Tailnet address needs Tailscale on the TV too.
+
 ### Remote Control from the Android App
 
 With the shared account on (`ARVIO_TRUSTED_NETWORK_SYNC=true`), the ARVIO
@@ -163,7 +174,8 @@ tailnet is the simplest way). See [REMOTE-CONTROL.md](REMOTE-CONTROL.md) for
 the protocol.
 
 A TV with the ARVIO app signed in to this server works the same way, and the
-phone's cast button lists it. With the GitHub APK the title also opens ARVIO on
+phone's cast button lists it. If nobody is using the TV, it opens your profile
+first. With the GitHub APK the title also opens ARVIO on
 the TV when it is closed: on Android 10 and later, say yes when the TV app asks
 to be allowed to open itself. The TV has to be on and connected to the network.
 

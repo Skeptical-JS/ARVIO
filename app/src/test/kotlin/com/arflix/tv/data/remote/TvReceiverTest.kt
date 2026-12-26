@@ -1,6 +1,5 @@
 package com.arflix.tv.data.remote
 
-import com.arflix.tv.data.model.Profile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,23 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvReceiverTest {
-    private val open = Profile(id = "p1", name = "Kim")
-    private val locked = open.copy(isLocked = true, pin = "1234")
-
-    @Test fun aClosedAppOffersItsLastProfileUnlessItHasAPin() {
-        assertEquals("p1", tvReceiverProfileId(null, open))
-        assertNull(tvReceiverProfileId(null, locked))
-        assertEquals("the PIN was entered on the TV", "p1", tvReceiverProfileId("p1", locked))
-        assertNull(tvReceiverProfileId(null, null))
-        assertNull("another profile's session", tvReceiverProfileId("p2", locked))
+    @Test fun aProfileIsInUseOnlyWhileTheAppShowsOrPlays() {
+        assertEquals("p1", tvProfileInUse("p1", inForeground = true, playerOpen = false))
+        assertEquals("playing in the background", "p1", tvProfileInUse("p1", inForeground = false, playerOpen = true))
+        assertNull("closed", tvProfileInUse("p1", inForeground = false, playerOpen = false))
+        assertNull("on the profile picker", tvProfileInUse(null, inForeground = true, playerOpen = false))
     }
 
-    @Test fun onlyTheSameProfileMayPlay() {
-        assertNull(tvPlayRefusal("p1", "p1", open))
-        assertEquals(RemoteAckErrors.DIFFERENT_PROFILE, tvPlayRefusal("p2", "p1", open))
-        assertEquals(RemoteAckErrors.DIFFERENT_PROFILE, tvPlayRefusal(null, "p1", open))
-        assertEquals(RemoteAckErrors.PROFILE_LOCKED, tvPlayRefusal("p1", null, locked))
-        assertEquals(RemoteAckErrors.NO_PROFILE, tvPlayRefusal("p1", null, null))
+    @Test fun aTvNobodyUsesTakesAnyProfileAndABusyOneOnlyItsOwn() {
+        assertNull(tvPlayRefusal("p1", profileInUse = null))
+        assertNull(tvPlayRefusal("p1", profileInUse = "p1"))
+        assertEquals(RemoteAckErrors.DIFFERENT_PROFILE, tvPlayRefusal("p2", profileInUse = "p1"))
+        assertEquals(RemoteAckErrors.NO_PROFILE, tvPlayRefusal(null, profileInUse = null))
     }
 
     @Test fun theTvPlaysThePhonesSourceOnlyWhenItCanReachIt() {

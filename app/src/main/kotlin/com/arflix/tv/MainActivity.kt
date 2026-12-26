@@ -296,6 +296,7 @@ class MainActivity : ComponentActivity() {
         pendingLauncherRequest = parseLauncherRequest(intent)
         pendingInstallPackUrl = parseInstallPackUrl(intent)
         pendingInstallAddonUrl = parseInstallAddonUrl(intent)
+        if (savedInstanceState == null) receiveTvLoginLink(intent)
         // A consumed link must not replay after rotation/process recreation from the old intent.
         if (savedInstanceState?.getBoolean(PARTNER_LINK_STATE_SAVED) == true) {
             partnerOpenLinks.restore(savedInstanceState.getString(PARTNER_LINK_URI), savedInstanceState.getString(PARTNER_LINK_TICKET))
@@ -586,6 +587,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        receiveTvLoginLink(intent)
         pendingLauncherRequest = parseLauncherRequest(intent)
         pendingInstallPackUrl = parseInstallPackUrl(intent)
         pendingInstallAddonUrl = parseInstallAddonUrl(intent)
@@ -640,6 +642,13 @@ class MainActivity : ComponentActivity() {
 private const val PARTNER_LINK_STATE_SAVED = "partner_link_state_saved"
 private const val PARTNER_LINK_URI = "partner_link_uri"
 private const val PARTNER_LINK_TICKET = "partner_link_ticket"
+
+/** The link from a TV's "log in with your phone" code. */
+private fun receiveTvLoginLink(intent: android.content.Intent?) {
+    if (intent?.action != android.content.Intent.ACTION_VIEW) return
+    com.arflix.tv.data.selfhost.TvLoginLink.parse(intent.data?.toString())
+        ?.let { com.arflix.tv.data.selfhost.TvLoginLink.pending.value = it }
+}
 
 private fun parsePartnerOpenLink(intent: android.content.Intent?): PartnerOpenRequest? {
     if (intent?.action != android.content.Intent.ACTION_VIEW) return null
@@ -1098,6 +1107,8 @@ fun ArflixApp(
             currentRoute = currentRoute,
             onOpenProfile = { selectedSessionProfileId = it },
         )
+    } else {
+        com.arflix.tv.ui.screens.selfhost.TvLoginHost()
     }
 
     LaunchedEffect(activeProfile?.id, canOpenPendingLink, pendingLauncherRequest) {

@@ -48,11 +48,15 @@ data class RemoteWatchState(
         deviceId?.let { id -> devices.firstOrNull { it.deviceId == id } }
 
     /**
-     * Only the browsers "Play on" can send to from [profileId]: a title never moves between
-     * profiles. Browsers whose server does not report profiles stay; they answer for themselves.
+     * Only the devices "Play on" can send to from [profileId]: those using that profile, and TVs
+     * nobody is using, which open it themselves. Devices whose server does not report profiles
+     * stay; they answer for themselves.
      */
-    fun forProfile(profileId: String?): RemoteWatchState =
-        copy(devices = devices.filter { !it.reportsProfile || (it.profileId != null && it.profileId == profileId) })
+    fun forProfile(profileId: String?): RemoteWatchState = copy(
+        devices = devices.filter {
+            !it.reportsProfile || (profileId != null && (it.profileId == profileId || (it.isTv && it.profileId == null)))
+        }
+    )
 
     fun reduce(event: RemoteWatchEvent, nowMs: Long): RemoteWatchState = when (event) {
         is RemoteWatchEvent.Devices -> {

@@ -1124,6 +1124,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         } else {
             val nextIndex = (1 until streams.size)
                 .map { offset -> (currentStreamIndex + offset) % streams.size }
+                .sortedBy { idx -> !viewModel.fitsThisDevice(streams[idx]) }
                 .firstOrNull { idx ->
                     val candidate = streams[idx]
                     candidate.url?.isNotBlank() == true &&

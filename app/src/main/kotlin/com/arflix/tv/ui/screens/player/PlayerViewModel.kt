@@ -429,6 +429,13 @@ class PlayerViewModel @Inject constructor(
     private val recentSourcePlayTracker = RecentSourcePlayTracker()
     private var recentSourceLoad: Deferred<RecentPlayedSource?>? = null
     private var currentPickedSource: PickedSourceHandoff.Picked? = null
+    /** The title or episode a phone sent to this TV; the next episode is the TV's own again. */
+    private var phoneSentKey: String? = null
+    private var phoneSentSupport: com.arflix.tv.device.MediaSupport? = null
+
+    /** Always true except for a title a phone sent: see [PhoneSentTitle]. */
+    internal fun fitsThisDevice(stream: StreamSource): Boolean =
+        phoneSentSupport?.let { com.arflix.tv.device.StreamDeviceFit.fits(stream, it) } ?: true
     // Autoplay picks the title's recently played source over its own ranking (see the gate).
     private val recentSourceGate = RecentSourceAutoplayGate()
     // The source whose URL the player has loaded. selectStream() names its pick in selectedStream
@@ -1053,6 +1060,10 @@ class PlayerViewModel @Inject constructor(
         providedIptvSourceId: String? = null
     ) {
         currentAirDate = airDate
+        val mediaKey = "$mediaType:$mediaId:$seasonNumber:$episodeNumber"
+        if (PhoneSentTitle.take(mediaType, mediaId)) phoneSentKey = mediaKey
+        val sentByPhone = phoneSentKey == mediaKey
+        if (!sentByPhone) phoneSentSupport = null
         currentProvidedStreamUrl = providedStreamUrl
         currentProvidedIptvSourceId = providedIptvSourceId
         iptvBusyOnProvidedPath = false
@@ -1168,6 +1179,7 @@ class PlayerViewModel @Inject constructor(
 
         mediaLoadJob?.cancel()
         mediaLoadJob = viewModelScope.launch {
+            if (sentByPhone) phoneSentSupport = com.arflix.tv.device.StreamDeviceFit.support(context)
             // Before any lookup starts: Home Server / IPTV background results can autoplay too.
             armRecentSourceGate(recentSourceLoad?.await())
             // Autoplay should always use the current highest-ranked source list.
@@ -1201,7 +1213,8 @@ class PlayerViewModel @Inject constructor(
             translationManager.removeSubtitleHearingImpaired = removeHi
             val autoPlayNext = prefs[autoPlayNextKey()] ?: true
             val seekThumbnailsEnabled = SEEK_THUMBNAILS_AVAILABLE && (prefs[seekThumbnailsKey()] ?: true)
-            val autoSourceFailover = prefs[profileManager.profileBooleanKey(AUTO_SOURCE_FAILOVER_PREF)] ?: true
+            val autoSourceFailover = sentByPhone ||
+                (prefs[profileManager.profileBooleanKey(AUTO_SOURCE_FAILOVER_PREF)] ?: true)
             val externalPlayer = prefs[profileManager.profileBooleanKey(EXTERNAL_PLAYER_PREF)] ?: false
             val secondaryAudioLanguage = resolveSecondaryAudioLanguage(prefs[profileManager.profileStringKey(SECONDARY_AUDIO_LANGUAGE_PREF)])
             val showLoadingStats = prefs[showLoadingStatsKey()] ?: true
@@ -1845,7 +1858,7 @@ class PlayerViewModel @Inject constructor(
                     val foundStreams = sortStreamsByQualityAndSize(sequentialCandidates.streams, preferredLanguage)
                     if (foundStreams.isNotEmpty()) {
                         val autoplayCandidates = eligiblePlayerAutoplayStreams(foundStreams, autoPlayMinimumQuality, autoPlayLimits)
-                        val targetSelection = autoplayCandidates.firstOrNull()
+                        val targetSelection = preferFitting(autoplayCandidates, ::fitsThisDevice).firstOrNull()
                         primaryStreamResolutionFinal = true
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
@@ -2083,7 +2096,9 @@ class PlayerViewModel @Inject constructor(
                     if (progressive.isFinal && !supplementalSourcesStillLoading) recentSourceGate.release()
                     val holdForRecentSource = recentSourceGate.isHolding(recentSourceClock())
                     val recentAutoplayStream = recentSourceGate.recentCandidate(autoplayStreams)
-                    if (!autoplaySelected && autoplayStreams.isNotEmpty() && autoplayDeferredJob == null &&
+                    // A title from a phone waits for a source this TV can decode while more may come.
+                    val decodableOrFinal = progressive.isFinal || autoplayStreams.any(::fitsThisDevice)
+                    if (!autoplaySelected && decodableOrFinal && autoplayStreams.isNotEmpty() && autoplayDeferredJob == null &&
                         !holdForRecentSource && canStartAutoplay()
                     ) {
                         autoplayDeferredJob = launch {
@@ -2118,7 +2133,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     val autoplayTopStream = pickAutoplayTopStream(autoplayStreams, preferredLanguage)
                     val hasRequestedPreferredStream = hasRequestedPreferredStream(autoplayStreams)
-                    val shouldSelectNow = !autoplaySelected && autoplayStreams.isNotEmpty() && canStartAutoplay() && homeServerReadyForAutoplay && (
+                    val shouldSelectNow = !autoplaySelected && decodableOrFinal && autoplayStreams.isNotEmpty() && canStartAutoplay() && homeServerReadyForAutoplay && (
                         recentAutoplayStream != null || (
                             !holdForRecentSource && (
                                 cacheHit ||
@@ -3252,9 +3267,9 @@ class PlayerViewModel @Inject constructor(
 
     private fun autoplaySelectBest(streams: List<StreamSource>, preferredLanguage: String) {
         if (!canStartAutoplay()) return
-        val healthyStreams = sortStreamsByQualityAndSize(
+        val healthyStreams = preferFitting(sortStreamsByQualityAndSize(
             eligiblePlayerAutoplayStreams(streams, autoPlayMinimumQuality, autoPlayLimits), preferredLanguage
-        )
+        ), ::fitsThisDevice)
         if (healthyStreams.isEmpty()) return
         // Every autoplay entry point lands here. The source this title was last really watched
         // from beats the ranking, and while the gate holds nothing else may start.

@@ -31,9 +31,12 @@ too, listed with `kind: "tv"` (it reports `platform: "android-tv"`). The GitHub
 APK keeps a small background service connected, also after a restart, so a
 phone can open ARVIO on the TV when it is closed. Since Android 10 the TV must
 allow this once ("Display over other apps"; the app asks). Without it a closed
-app answers `{ok:false, error:"cannot_open"}`. The TV reports the profile open
-in the app or, when it is closed, the last one used; a profile with a PIN counts
-only while it is open.
+app answers `{ok:false, error:"cannot_open"}`. The TV reports a profile only
+while the app is on screen (or playing) with that profile open. When nobody is
+using it (`profileId: null`: the app is closed or on the profile picker), a
+`playMedia` opens the phone's profile first and then the title. It does not ask
+for that profile's PIN: the phone only sends the profile open on it, which took
+the PIN there. A TV where another profile is open answers `different_profile`.
 
 ## Identity
 
@@ -88,7 +91,8 @@ Unknown or expired `commandId`: `200 {"ok":false}`.
 devices, plus devices that went offline in the last 10 minutes
 (`online: false`). Each has the `profileId` of the tab commands go to, `null`
 when no profile is open there. The Android app's "Play on" list shows only
-devices on the phone's own profile; its remote control screen lists all. A
+devices on the phone's own profile and TVs with `profileId: null`; its remote
+control screen lists all. A
 server from before this field leaves it out, and the app then lists every device.
 
 ### `POST /api/remote/command` (controller)
@@ -152,7 +156,10 @@ Transport commands with no open player are acknowledged
   (`localhost`, `127.*`, `10.0.2.2`, `[::1]`). Then the ack's `mode` is
   `"exact"`. Otherwise, or if that stream fails, the tab finds a source
   itself with its own addons, as its Play button does: `mode: "auto"`. A TV can
-  also send request headers, so it plays those sources too.
+  also send request headers, so it plays those sources too, but only when its
+  decoders can handle the formats named in `source`, `quality` and `filename`
+  (4K, HEVC 10-bit, AV1, Dolby Vision …). Otherwise it answers `mode: "auto"` and
+  prefers sources it can decode; if a source fails there, it tries the next one.
 - `startPositionSeconds`: resume point. Without it the tab uses its own
   Continue Watching position.
 - Playback always uses the browser player, never a configured external player.

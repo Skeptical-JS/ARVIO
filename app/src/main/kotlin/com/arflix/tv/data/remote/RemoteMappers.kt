@@ -76,6 +76,10 @@ fun StreamSource.toRemoteStream(resolvedUrl: String? = null): RemoteStream? {
     )
 }
 
+/** What the source says about its formats, for StreamDeviceFit. */
+internal fun RemoteStream.formatText(): String =
+    listOfNotNull(quality, source, behaviorHints?.filename).joinToString(" ")
+
 /**
  * The phone's source for this TV's player, or null when only the phone could open it (a magnet
  * link, or an address that means the phone itself): the TV then picks a source by its own addons.
