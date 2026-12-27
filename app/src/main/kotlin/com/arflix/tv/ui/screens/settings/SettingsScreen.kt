@@ -666,7 +666,6 @@ fun SettingsScreen(
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTelegramSettings: () -> Unit = {},
     onNavigateToUsenetSettings: () -> Unit = {},
-    onNavigateToDownloads: () -> Unit = {},
     onNavigateToRemoteControl: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -2215,7 +2214,6 @@ fun SettingsScreen(
                 onBrowseCommunityAddonsClick = { showCommunityAddons = true },
                 openCustomUserAgentDialog = { showCustomUserAgentDialog = true },
                 onNavigateToTelegram = onNavigateToTelegramSettings,
-                onNavigateToDownloads = onNavigateToDownloads,
                 onNavigateToRemoteControl = onNavigateToRemoteControl,
                 onDisconnectCloud = { showCloudDisconnectConfirm = true },
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
@@ -5088,7 +5086,6 @@ private fun MobileSettingsLayout(
     onBrowseCommunityAddonsClick: () -> Unit,
     openCustomUserAgentDialog: () -> Unit = {},
     onNavigateToTelegram: () -> Unit = {},
-    onNavigateToDownloads: () -> Unit = {},
     onNavigateToRemoteControl: () -> Unit = {},
     onDisconnectCloud: () -> Unit = {},
     onDisconnectTrakt: () -> Unit = {}
@@ -5250,7 +5247,6 @@ private fun MobileSettingsLayout(
                 openSecondaryAudioPicker = openSecondaryAudioPicker,
                 onSwitchProfile = onSwitchProfile,
                 onNavigateToTelegram = onNavigateToTelegram,
-                onNavigateToDownloads = onNavigateToDownloads,
                 onNavigateToRemoteControl = onNavigateToRemoteControl
             )
         }
@@ -5402,7 +5398,6 @@ private fun MobileSettingsMainPage(
     openSecondaryAudioPicker: () -> Unit,
     onSwitchProfile: () -> Unit,
     onNavigateToTelegram: () -> Unit = {},
-    onNavigateToDownloads: () -> Unit = {},
     onNavigateToRemoteControl: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -5422,22 +5417,6 @@ private fun MobileSettingsMainPage(
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        if (BuildConfig.OFFLINE_DOWNLOADS_ENABLED) {
-            item(contentType = "SettingsScreen.downloads") {
-                MobileSettingsCategory(title = stringResource(R.string.downloads_title)) {
-                    MobileSettingsRow(
-                        icon = Icons.Default.Download,
-                        title = stringResource(R.string.downloads_title),
-                        subtitle = stringResource(R.string.downloads_settings_desc),
-                        value = null,
-                        isToggle = false,
-                        isFocused = false,
-                        showDivider = false,
-                        onClick = onNavigateToDownloads
-                    )
-                }
-            }
-        }
         if (remoteControlAvailable) {
             item(contentType = "SettingsScreen.remoteControl") {
                 MobileSettingsCategory(title = stringResource(R.string.remote_control_title)) {

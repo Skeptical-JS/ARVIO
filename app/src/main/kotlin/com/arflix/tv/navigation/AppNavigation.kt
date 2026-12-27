@@ -139,7 +139,6 @@ sealed class Screen(val route: String) {
         fun createRoute(chatId: Long, title: String): String =
             "telegram_group/$chatId?title=${android.net.Uri.encode(title)}"
     }
-    data object Downloads : Screen("downloads")
     /** Remote for ARVIO in a browser on the self-hosted server; no deviceId lists the browsers. */
     data object RemoteControl : Screen("remote?deviceId={deviceId}") {
         fun createRoute(deviceId: String? = null): String =
@@ -304,7 +303,14 @@ fun AppNavigation(
 
     SideEffect { com.arflix.tv.ui.components.NewsNavigation.open = { navigateTopLevel(Screen.News.route) } }
     SideEffect {
-        com.arflix.tv.ui.components.AccountMenuNavigation.openDownloads = { navController.navigate(Screen.Downloads.route) }
+        com.arflix.tv.ui.components.AccountMenuNavigation.openDownloads = {
+            // Always the Downloads page, not whichever Library tab was open last.
+            navController.navigate("${Screen.Watchlist.route}?openDownloads=true") {
+                popUpTo(Screen.Home.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
         com.arflix.tv.ui.components.AccountMenuNavigation.openRemoteControl = { navController.navigate(Screen.RemoteControl.createRoute()) }
     }
     SideEffect {
@@ -529,8 +535,11 @@ fun AppNavigation(
 
         // Watchlist screen
         composable(
-            route = "${Screen.Watchlist.route}?openCalendar={openCalendar}",
-            arguments = listOf(navArgument("openCalendar") { type = NavType.BoolType; defaultValue = false })
+            route = "${Screen.Watchlist.route}?openCalendar={openCalendar}&openDownloads={openDownloads}",
+            arguments = listOf(
+                navArgument("openCalendar") { type = NavType.BoolType; defaultValue = false },
+                navArgument("openDownloads") { type = NavType.BoolType; defaultValue = false }
+            )
         ) { entry ->
             NavigationRailScreen(navigationRailInset, bottomInset = navigationRailBottomInset) {
                 // The Calendar pane starts its own load when that tab is shown; opening
@@ -541,6 +550,7 @@ fun AppNavigation(
                 WatchlistScreen(
                     calendarViewModel = calendarViewModel,
                     openCalendar = entry.arguments?.getBoolean("openCalendar") == true,
+                    openDownloads = entry.arguments?.getBoolean("openDownloads") == true,
                     onCalendarOpenRelease = { release ->
                         navController.navigate(Screen.Details.createRoute(release.media.mediaType, release.media.id,
                             release.seasonNumber, release.episodeNumber))
@@ -648,7 +658,6 @@ fun AppNavigation(
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTelegramSettings = { navController.navigate(Screen.TelegramSettings.route) },
                     onNavigateToUsenetSettings = { navController.navigate(Screen.UsenetSettings.route) },
-                    onNavigateToDownloads = { navController.navigate(Screen.Downloads.route) },
                     onNavigateToRemoteControl = { navController.navigate(Screen.RemoteControl.createRoute()) },
                     onSwitchProfile = {
                         onSwitchProfile()
@@ -688,20 +697,6 @@ fun AppNavigation(
         ) { backStackEntry ->
             com.arflix.tv.ui.screens.telegram.TelegramGroupScreen(
                 title = backStackEntry.arguments?.getString("title").orEmpty(),
-                onBack = { navController.popBackStack() }
-            )
-        }
-
-        // Offline downloads (GitHub APK, phones and tablets): plays files without a connection.
-        composable(Screen.Downloads.route) {
-            val profileId = currentProfile?.id
-            if (profileId == null) {
-                androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
-                return@composable
-            }
-            com.arflix.tv.ui.screens.downloads.DownloadsScreen(
-                profileId = profileId,
-                onPlay = { download -> navController.playOfflineDownload(download) },
                 onBack = { navController.popBackStack() }
             )
         }

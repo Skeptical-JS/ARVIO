@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryTabsTest {
-    private val all = LibrarySection.entries
+    private val all = LibrarySection.entries - LibrarySection.OVERVIEW
 
     @Test fun homeserverIsHiddenByDefaultUntilAServerIsConnected() {
         assertEquals(all - LibrarySection.SERVERS - LibrarySection.DOWNLOADS,
@@ -30,8 +30,19 @@ class LibraryTabsTest {
         val hidden = all.associate { it.id to false }
         assertEquals(listOf(LibrarySection.WATCHLISTS), libraryVisibleSections(hidden, true, true))
         assertEquals(listOf(LibrarySection.CALENDAR), libraryVisibleSections(hidden, true, true, forceCalendar = true))
+        assertEquals(listOf(LibrarySection.DOWNLOADS), libraryVisibleSections(hidden, true, true, forceDownloads = true))
+        assertEquals(listOf(LibrarySection.WATCHLISTS), libraryVisibleSections(hidden, true, false, forceDownloads = true))
         assertEquals(listOf(LibrarySection.WATCHLISTS, LibrarySection.LISTS),
             libraryVisibleSections(mapOf("calendar" to false), false, false))
+    }
+
+    @Test fun theAllPageLeadsOnPhonesAndCannotBeHidden() {
+        val phone = libraryVisibleSections(mapOf("all" to false), false, downloadsAvailable = true, overview = true)
+        assertEquals(listOf(LibrarySection.OVERVIEW, LibrarySection.DOWNLOADS, LibrarySection.WATCHLISTS,
+            LibrarySection.LISTS, LibrarySection.CALENDAR), phone)
+        assertTrue(LibrarySection.OVERVIEW !in libraryVisibleSections(emptyMap(), true, false))
+        assertEquals(listOf(LibrarySection.OVERVIEW, LibrarySection.WATCHLISTS),
+            libraryVisibleSections(all.associate { it.id to false }, true, true, overview = true))
     }
 
     @Test fun choicesRoundTripAndIgnoreUnknownOrBrokenValues() {

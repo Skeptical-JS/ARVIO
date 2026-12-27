@@ -1168,9 +1168,9 @@ fun DetailsScreen(
             if (youTubeRowLabel == null) withTelegram
             else withTelegram + YOUTUBE_SEARCH_ROW.copy(source = youTubeRowLabel)
         }
-        // Offline downloads: GitHub APK only, on phones and tablets, for a signed-in profile.
+        // Offline downloads: GitHub APK only, for a signed-in profile.
         val downloadProfileId = currentProfile?.id?.takeIf {
-            com.arflix.tv.download.OfflineDownloadService.isAvailable && LocalDeviceType.current.isTouchDevice()
+            com.arflix.tv.download.OfflineDownloadService.isAvailable
         }
         var pendingDownload by remember { mutableStateOf<com.arflix.tv.data.model.StreamSource?>(null) }
         StreamSelector(
@@ -1311,6 +1311,7 @@ fun DetailsScreen(
                 tmdbSeason = identity?.tmdbSeason.takeIf { isTv },
                 tmdbEpisode = identity?.tmdbEpisode.takeIf { isTv },
                 posterUrl = uiState.item?.image?.takeIf { it.isNotBlank() },
+                backdropUrl = uiState.item?.backdrop?.takeIf { it.isNotBlank() },
                 stream = stream,
                 sourceLabel = listOf(stream.quality, stream.addonName).filter { it.isNotBlank() }.joinToString(" · "),
                 totalBytes = stream.sizeBytes ?: stream.behaviorHints?.videoSize ?: 0L,
@@ -1326,6 +1327,7 @@ fun DetailsScreen(
                 onConfirm = {
                     pendingDownload = null
                     showStreamSelector = false
+                    runCatching { focusRequester.requestFocus() }
                     if (com.arflix.tv.download.OfflineDownloadService.enqueue(context, download)) {
                         viewModel.showToast(context.getString(R.string.download_started, download.displayName), ToastType.SUCCESS)
                     } else {
