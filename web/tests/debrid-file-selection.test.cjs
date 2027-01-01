@@ -68,6 +68,17 @@ for (const provider of PROVIDERS) {
     assert.equal(h.parseDebridStream(`${base}/Episode01.mkv/-1`), null);
     assert.equal(h.parseDebridStream(`${base}/Episode01.mkv/1.2`), null);
     assert.equal(h.parseDebridStream(`${base}/Episode01.mkv/1/extra`), null);
+    // Torrentio's current shape repeats the file name after the index.
+    const repeated = h.parseDebridStream(`${base}/Season%201%2FEpisode01.mkv/8/Episode01.mkv`);
+    assert.equal(repeated.provider, provider);
+    assert.equal(repeated.infoHash, HASH);
+    assert.equal(repeated.fileName, 'Season 1/Episode01.mkv');
+    assert.equal(repeated.fileIndex, 8);
+    const unnamed = h.parseDebridStream(`${base}/null/3/Episode01.mkv`);
+    assert.equal(unnamed.fileName, 'Episode01.mkv');
+    assert.equal(unnamed.fileIndex, 3);
+    assert.equal(h.parseDebridStream(`${base}/Episode01.mkv/Episode01.mkv/Episode01.mkv`), null);
+    assert.equal(h.parseDebridStream(`${base}/Episode01.mkv/9007199254740992/Episode01.mkv`), null);
   });
 
   test(`${provider}: a selected episode never falls back to the largest when missing`, async () => {

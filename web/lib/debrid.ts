@@ -20,10 +20,15 @@ export type TranscodeResult =
   | { url: string; error?: undefined }
   | { url?: undefined; error: string };
 
-// Torrentio emits /<provider>/<key>/<hash>/<filename-or-null>/<fileIdx>.
+// Torrentio emits /<provider>/<key>/<hash>/<filename-or-null>/<fileIdx>, and
+// now appends the file name again: .../<fileIdx>/<filename>. Unrecognised, a
+// source loses its debrid handling: Firefox's remux then fetches Torrentio's
+// cross-origin redirect chain, which it blocks (NS_ERROR_DOM_BAD_URI).
 // Also retain the /resolve prefix and legacy /<index>/<filename> inputs.
 // https://github.com/TheBeastLT/torrentio-scraper/tree/master/addon/moch
-const TORRENTIO_RESOLVE = /\/(?:resolve\/)?(torbox|realdebrid|real-debrid|premiumize|alldebrid)(?:=|\/)([^/]+)\/([a-fA-F0-9]{40})(?:\/([^/]+))?(?:\/([^/]+))?\/?$/;
+const TORRENTIO_RESOLVE = /\/(?:resolve\/)?(torbox|realdebrid|real-debrid|premiumize|alldebrid)(?:=|\/)([^/]+)\/([a-fA-F0-9]{40})(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?\/?$/;
+// The trailing segment is a file name, never another selector.
+const TRAILING_FILE_NAME = /\.[a-z0-9]{2,5}$/i;
 
 function normalizeProvider(raw: string): DebridProvider {
   if (raw === "torbox") return "torbox";
@@ -38,8 +43,16 @@ export function parseDebridStream(url: string | null | undefined): DebridStreamI
   try { path = new URL(url).pathname; } catch { return null; }
   const match = path.match(TORRENTIO_RESOLVE);
   if (!match) return null;
-  const [, provider, apiKey, infoHash, first, second] = match;
+  const [, provider, apiKey, infoHash, first, second, trailing] = match;
   if (!apiKey || apiKey.length < 8) return null;
+  if (trailing !== undefined) {
+    // Only <filename-or-null>/<fileIdx>/<filename>: anything else is not a selection we know.
+    if (!/^\d+$/.test(second) || !TRAILING_FILE_NAME.test(safeDecode(trailing))) return null;
+    const fileIndex = Number(second);
+    if (!Number.isSafeInteger(fileIndex)) return null;
+    const named = first === "null" || first === "undefined" ? trailing : first;
+    return { provider: normalizeProvider(provider), apiKey, infoHash: infoHash.toLowerCase(), fileName: safeDecode(named), fileIndex };
+  }
   let fileName: string | undefined = first;
   let fileIndex: number | undefined;
   if (second !== undefined) {
