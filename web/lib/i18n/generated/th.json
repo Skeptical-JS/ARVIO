@@ -1575,5 +1575,6 @@
   "No categories match \"{value0}\".": "ไม่มีหมวดหมู่ที่ตรงกับ \"{value0}\"",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "เบราว์เซอร์นี้เล่นบางแหล่งไม่ได้ ARVIO จึงลองแหล่งถัดไป",
-  "Already have an account? Sign in": "มีบัญชีอยู่แล้ว? ลงชื่อเข้าใช้"
+  "Already have an account? Sign in": "มีบัญชีอยู่แล้ว? ลงชื่อเข้าใช้",
+  "Plays here · repackaged": "เล่นที่นี่ได้ · แพ็กใหม่"
 }

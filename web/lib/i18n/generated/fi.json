@@ -1577,5 +1577,6 @@
   "No categories match \"{value0}\".": "Mikään luokka ei vastaa hakua \"{value0}\".",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "Tämä selain ei voi toistaa joitakin lähteitä, joten ARVIO kokeilee seuraavaa.",
-  "Already have an account? Sign in": "Onko sinulla jo tili? Kirjaudu sisään"
+  "Already have an account? Sign in": "Onko sinulla jo tili? Kirjaudu sisään",
+  "Plays here · repackaged": "Toistuu täällä · uudelleenpakattu"
 }

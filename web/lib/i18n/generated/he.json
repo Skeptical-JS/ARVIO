@@ -1539,5 +1539,6 @@
   "No categories match \"{value0}\".": "אין קטגוריות שתואמות ל-\"{value0}\".",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "הדפדפן הזה לא יכול להפעיל חלק מהמקורות, ולכן ARVIO מנסה את הבא.",
-  "Already have an account? Sign in": "כבר יש לך חשבון? התחברות"
+  "Already have an account? Sign in": "כבר יש לך חשבון? התחברות",
+  "Plays here · repackaged": "מתנגן כאן · ארוז מחדש"
 }

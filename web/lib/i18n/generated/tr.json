@@ -1575,5 +1575,6 @@
   "No categories match \"{value0}\".": "\"{value0}\" ile eşleşen kategori yok.",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "Bu tarayıcı bazı kaynakları oynatamıyor, bu yüzden ARVIO bir sonrakini deniyor.",
-  "Already have an account? Sign in": "Zaten hesabın var mı? Giriş yap"
+  "Already have an account? Sign in": "Zaten hesabın var mı? Giriş yap",
+  "Plays here · repackaged": "Burada oynatılır · yeniden paketlenmiş"
 }

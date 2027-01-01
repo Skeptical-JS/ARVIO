@@ -1575,5 +1575,6 @@
   "No categories match \"{value0}\".": "Brak kategorii pasujących do „{value0}”.",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "Ta przeglądarka nie może odtworzyć niektórych źródeł, więc ARVIO próbuje następnego.",
-  "Already have an account? Sign in": "Masz już konto? Zaloguj się"
+  "Already have an account? Sign in": "Masz już konto? Zaloguj się",
+  "Plays here · repackaged": "Odtwarzane tutaj · przepakowane"
 }

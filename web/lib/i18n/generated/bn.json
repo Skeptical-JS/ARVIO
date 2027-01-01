@@ -1573,5 +1573,6 @@
   "No categories match \"{value0}\".": "\"{value0}\"-এর সাথে কোনো বিভাগ মেলেনি।",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "এই ব্রাউজার কিছু সোর্স চালাতে পারে না, তাই ARVIO পরেরটি চেষ্টা করছে।",
-  "Already have an account? Sign in": "ইতিমধ্যে অ্যাকাউন্ট আছে? সাইন ইন করুন"
+  "Already have an account? Sign in": "ইতিমধ্যে অ্যাকাউন্ট আছে? সাইন ইন করুন",
+  "Plays here · repackaged": "এখানে চলে · পুনরায় প্যাকেজ করা"
 }

@@ -1576,5 +1576,6 @@
   "No categories match \"{value0}\".": "Nėra kategorijų, atitinkančių „{value0}“.",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "Ši naršyklė negali paleisti kai kurių šaltinių, todėl ARVIO bando kitą.",
-  "Already have an account? Sign in": "Jau turite paskyrą? Prisijunkite"
+  "Already have an account? Sign in": "Jau turite paskyrą? Prisijunkite",
+  "Plays here · repackaged": "Leidžiama čia · perpakuota"
 }

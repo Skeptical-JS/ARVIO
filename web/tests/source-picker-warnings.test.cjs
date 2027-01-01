@@ -59,15 +59,18 @@ function elements(node, predicate) {
 const main = (tree) => elements(tree, (node) => node.type === 'button' && node.props.className === 'src-row-main')[0];
 const sideButtons = (tree) => elements(tree, (node) => node.type === 'button' && node.props.className === 'src-action');
 
-test('three tiers: plays here, needs conversion (slower start), external player only', () => {
+test('three tiers: plays here (as is or repackaged), needs conversion (slower start), external player only', () => {
   assert.equal(sourcePlaybackPresentation(stream(), plan(), false).tier, 'here');
   assert.equal(sourcePlaybackPresentation(stream(), plan(), false).label, 'Plays here');
-  for (const method of ['remux', 'transcode']) {
-    const view = sourcePlaybackPresentation(stream(), plan({ method }), false);
-    assert.equal(view.tier, 'conversion');
-    assert.match(view.label, /Needs conversion · slower start/);
-    assert.equal(view.canTryBrowser, true);
-  }
+  // Rewrapping in the browser is quick: never labelled as a slow conversion.
+  const remux = sourcePlaybackPresentation(stream(), plan({ method: 'remux' }), false);
+  assert.equal(remux.tier, 'here');
+  assert.equal(remux.label, 'Plays here · repackaged');
+  assert.equal(remux.canTryBrowser, true);
+  const transcode = sourcePlaybackPresentation(stream(), plan({ method: 'transcode' }), false);
+  assert.equal(transcode.tier, 'conversion');
+  assert.match(transcode.label, /Needs conversion · slower start/);
+  assert.equal(transcode.canTryBrowser, true);
   for (const route of ['vlc', 'dead']) {
     const view = sourcePlaybackPresentation(stream(), plan({ route, detail: 'This device has no HEVC decoder' }), false);
     assert.equal(view.tier, 'external');
@@ -211,6 +214,7 @@ test('Dolby Vision conditional remux keeps the verified-HDR10-base-layer require
   const shared = compatibility();
   const selected = stream({ url: 'https://media.invalid/movie.mkv', media: { container: 'mkv', videoCodec: 'dvhe.08.06', audioCodec: 'aac' } });
   const view = sourcePlaybackPresentation(selected, shared.playbackPlan(selected), false);
-  assert.equal(view.tier, 'conversion');
+  assert.equal(view.tier, 'here');
+  assert.equal(view.label, 'Plays here · repackaged');
   assert.match(view.detail, /Selected-file check required: only a verified HDR10-compatible Dolby Vision base layer can be played\./);
 });

@@ -1577,5 +1577,6 @@
   "No categories match \"{value0}\".": "Neviena kategorija neatbilst “{value0}”.",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "Šī pārlūkprogramma nevar atskaņot dažus avotus, tāpēc ARVIO mēģina nākamo.",
-  "Already have an account? Sign in": "Jau ir konts? Pierakstieties"
+  "Already have an account? Sign in": "Jau ir konts? Pierakstieties",
+  "Plays here · repackaged": "Atskaņojams šeit · pārpakots"
 }

@@ -3,9 +3,10 @@ import type { StreamSource } from "@/lib/types";
 
 /**
  * Three tiers, decided from the shared playback plan for THIS browser:
- * - "here": the browser plays the file as it is (start is quick);
- * - "conversion": it plays here after repackaging or provider conversion,
- *   which takes longer to start;
+ * - "here": the browser plays the file as it is, or after rewrapping it
+ *   itself (remux, "Plays here · repackaged"); both start quickly;
+ * - "conversion": it plays here after the provider converts it, which
+ *   takes longer to start;
  * - "external": no browser route; hand it to VLC / Infuse / another player.
  * No tier claims verified playback: the plan is a prediction from metadata.
  */
@@ -57,10 +58,12 @@ export function sourcePlaybackPresentation(
     };
   }
   if (plan.method === "remux") {
+    // The browser rewraps the file itself, without re-encoding: it starts
+    // within seconds, unlike a provider conversion, so it is not labelled slow.
     return {
-      tier: "conversion",
+      tier: "here",
       state: "preparation",
-      label: SOURCE_TIER_LABELS.conversion,
+      label: "Plays here · repackaged",
       detail: detail("The browser repackages this file before it starts."),
       className: "is-remux",
       canTryBrowser: !uncached

@@ -1574,5 +1574,6 @@
   "No categories match \"{value0}\".": "\"{value0}\" உடன் பொருந்தும் வகைகள் இல்லை.",
   "Chromecast": "Chromecast",
   "This browser can't play some sources, so ARVIO tries the next one.": "இந்த உலாவியால் சில மூலங்களை இயக்க முடியாது, எனவே ARVIO அடுத்ததை முயல்கிறது.",
-  "Already have an account? Sign in": "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்"
+  "Already have an account? Sign in": "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்",
+  "Plays here · repackaged": "இங்கே இயங்கும் · மீண்டும் தொகுக்கப்பட்டது"
 }
