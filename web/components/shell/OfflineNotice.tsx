@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCw, WifiOff } from "lucide-react";
+import { Download, RotateCw, WifiOff } from "lucide-react";
+import { desktopBridge, useDesktopDownloads } from "@/lib/desktopDownloads";
 import { useTranslation } from "@/lib/i18n";
 
 /**
@@ -13,6 +14,7 @@ import { useTranslation } from "@/lib/i18n";
  */
 export function OfflineNotice() {
   const translateUi = useTranslation();
+  const desktopDownloads = useDesktopDownloads();
   const [state, setState] = useState<"online" | "boot" | "session">("online");
   useEffect(() => {
     const bootOffline = typeof navigator !== "undefined" && navigator.onLine === false;
@@ -50,6 +52,12 @@ export function OfflineNotice() {
           <RotateCw size={18} aria-hidden="true" />
           {translateUi("Try again")}
         </button>
+        {desktopDownloads ? (
+          <button type="button" className="recover-btn" onClick={() => void desktopBridge()?.openLibrary()}>
+            <Download size={18} aria-hidden="true" />
+            {translateUi("Downloads")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

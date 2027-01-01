@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Downloads · ARVIO</title>
+<link rel="stylesheet" href="/library.css">
+<header id="top">
+  <button id="online" class="quiet">← ARVIO</button>
+  <h1>Downloads</h1>
+  <span id="usage"></span>
+  <button id="folder" class="quiet">Change folder…</button>
+</header>
+<main id="list"></main>
+<section id="player" hidden>
+  <div id="bar">
+    <button id="back" class="quiet">← Back</button>
+    <strong id="playing"></strong>
+    <label>Subtitles <select id="subtitles"></select></label>
+    <label id="audioBox">Audio <select id="audio"></select></label>
+    <button id="next" class="quiet">Next episode →</button>
+  </div>
+  <video id="video" controls></video>
+  <div id="message" role="alert" hidden><p></p><button id="external">Open in another player</button></div>
+</section>
+<script type="module" src="/library.js"></script>
+</html>

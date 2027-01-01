@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { createPortal } from "react-dom";
 import { isDisabledTelegramSource, TELEGRAM_DISABLED_MESSAGE } from "@/lib/config";
 import { chooseDownloadFile, startManagedDownload, recordDownloadHandoff } from "@/lib/downloads";
+import { desktopBridge, downloadToDesktop } from "@/lib/desktopDownloads";
 import { premiumAllows } from "@/lib/premiumGate";
 import { trackPremiumEvent } from "@/lib/premiumAnalytics";
 import { createPendingExternalPlayback } from "@/lib/externalPlayback";
@@ -20,9 +21,10 @@ import { cachedDebridDirectUrl, isUncachedDebridStream, parseDebridStream, prefe
 import { groupSourcesForPlayback, sourcePickerScore } from "@/lib/sourceRank";
 import { playbackCompatibilityRevision, playbackPlan, subscribePlaybackCompatibility } from "@/lib/streamCompatibility";
 import { claimEscape, isTopmostLayer, trapTab } from "@/lib/playerKeys";
-import { authClient, useAppPick } from "@/lib/store";
+import { authClient, getPriorityConfig, useAppPick } from "@/lib/store";
 import type { InstalledAddon, MediaItem, StreamSource, SubtitleTrack } from "@/lib/types";
 import { isCachedSource, matchesSourceFilter, sourceBadges, sourcePlaybackPresentation, sourceQuality, sourceTitle, type SourceFilter } from "./sourcePlaybackPresentation";
+import { loadSeasonEpisodes } from "./detailsLoaders";
 import { SourceRow } from "./SourceRow";
 
 const SOURCE_SORT_KEY = "arvio.web.sourceSort";
@@ -323,6 +325,17 @@ export function SourcePickerModal({
     if (!stream.url) {
       void trackPremiumEvent(authClient, "download_failed", { stage: "missing_url" }, true);
       onToast("This source has no direct URL to download.");
+      return;
+    }
+    if (desktopBridge()) {
+      onToast("Preparing download...");
+      const season = selectedEpisode?.season ?? item.seasonNumber ?? undefined;
+      const episode = selectedEpisode?.episode ?? item.episodeNumber ?? undefined;
+      const details = episode === undefined ? null : await loadSeasonEpisodes(item.id, season ?? 1, "en-US", getPriorityConfig(settings), { tvdbId: item.tvdbId, anilistId: item.anilistId, isAnime: item.isAnime })
+        .then((list) => list.find((entry) => entry.episodeNumber === episode) ?? null).catch(() => null);
+      const result = await downloadToDesktop({ item, season, episode, details }, stream, installedAddons, settings).catch(() => "invalid" as const);
+      onToast(result === "added" ? "Download started. Press Ctrl+J to see it." : result === "exists" ? "Already in your downloads."
+        : result === "unsupported" ? "This source can't be saved as a file. Choose another one." : "Could not start this download.");
       return;
     }
     let fileHandle: Awaited<ReturnType<typeof chooseDownloadFile>>;

@@ -1,0 +1,20 @@
+ARVIO desktop includes these components.
+
+Electron and Chromium
+  See LICENSE.electron.txt and LICENSES.chromium.html in the installation folder.
+
+Mediabunny, @mediabunny/ac3, @mediabunny/dts, @mediabunny/aac-encoder 1.55.7
+  Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+  Source: https://github.com/Vanilagy/mediabunny and the npm packages of the same version,
+  which include their source in "src". Used unmodified.
+
+FFmpeg (compiled to WebAssembly inside the three @mediabunny codec packages)
+  GNU Lesser General Public License 2.1 or later: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+  Full text: LICENSE.ffmpeg.txt in the installation folder.
+  Source: https://github.com/FFmpeg/FFmpeg
+  Build instructions: the README of each @mediabunny codec package.
+  The codecs are separate files (ui/mediabunny-*.js in resources/app.asar) and may be replaced
+  with your own build of them. "npx asar extract" and "npx asar pack" open and close the archive.
+
+ARVIO
+  Apache License 2.0. Source: https://github.com/Skeptical-JS/ARVIO (folders "desktop" and "web").

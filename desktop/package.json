@@ -1,0 +1,55 @@
+{
+  "name": "arvio-desktop",
+  "productName": "ARVIO",
+  "version": "1.1.0",
+  "private": true,
+  "description": "ARVIO desktop app",
+  "author": "ARVIO",
+  "main": "main.js",
+  "scripts": {
+    "start": "npm run build:ui && electron .",
+    "test": "node --test",
+    "dist": "npm run build:ui && electron-builder --win nsis",
+    "build:ui": "node build-ui.mjs"
+  },
+  "build": {
+    "appId": "tv.arvio.desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "lib.js",
+      "downloads.js",
+      "preload.js",
+      "offline.html",
+      "assets/**",
+      "ui/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "ARVIO-Setup-${version}.${ext}"
+    },
+    "extraFiles": [
+      "THIRD-PARTY-NOTICES.txt",
+      {
+        "from": "../app/src/main/assets/licenses/ffmpeg-LGPL-2.1.txt",
+        "to": "LICENSE.ffmpeg.txt"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}

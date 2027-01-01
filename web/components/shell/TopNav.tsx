@@ -2,10 +2,11 @@
 import { useTranslation } from "@/lib/i18n";
 
 
-import { ArrowRight, BadgeCheck, Bookmark, Home, LogIn, Music2, Search, Settings, Tv } from "lucide-react";
+import { ArrowRight, BadgeCheck, Bookmark, Download, Home, LogIn, Music2, Search, Settings, Tv } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAppPick } from "@/lib/store";
 import { kidsLevelOf } from "@/lib/kids";
+import { desktopBridge, useDesktopDownloads } from "@/lib/desktopDownloads";
 import { navigationSectionVisible } from "@/lib/navigationVisibility";
 import { ProfileAvatarVisual } from "@/components/profile/ProfileAvatar";
 import type { NavSection } from "@/lib/types";
@@ -40,6 +41,7 @@ export function TopNav({ guest = false }: { guest?: boolean }) {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus();
   };
+  const desktopDownloads = useDesktopDownloads();
   const [scrolled, setScrolled] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   // Live TV carries no age ratings: a kids profile loses the tab (Android KidsNavigation).
@@ -148,6 +150,11 @@ export function TopNav({ guest = false }: { guest?: boolean }) {
               <BadgeCheck size={18} />
               <span>{translateUi("Keep Premium")}</span>
             </MembershipCheckout>
+          )}
+          {!guest && desktopDownloads && (
+            <button type="button" className="settings-gear" onClick={() => void desktopBridge()?.openLibrary()} aria-label={translateUi("Downloads")} title={translateUi("Downloads")}>
+              <Download size={24} />
+            </button>
           )}
           {!guest && <button
             type="button"

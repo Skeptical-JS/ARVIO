@@ -2,11 +2,12 @@
 import { useTranslation } from "@/lib/i18n";
 import "./details.css";
 
-import { ArrowLeft, BadgeCheck, Bookmark, CalendarDays, Check, ChevronDown, Clapperboard, EyeOff, Folder, Loader2, MapPin, MoreHorizontal, Play, RotateCcw, Smartphone, Star, Trash2, UserCircle, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Bookmark, CalendarDays, Check, ChevronDown, Clapperboard, Download, EyeOff, Folder, Loader2, MapPin, MoreHorizontal, Play, RotateCcw, Smartphone, Star, Trash2, UserCircle, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MediaCard } from "@/components/media/MediaCard";
 import { RailScroller } from "@/components/media/RailScroller";
+import { downloadTitles, useDesktopDownloads } from "@/lib/desktopDownloads";
 import { premiumAllows } from "@/lib/premiumGate";
 import { guestBrowsingAvailable } from "@/lib/guestBrowsing";
 import { relaySupportsTraktLink, simklRedirectUrl, traktLinkUrl, traktPageViaSimkl } from "@/lib/externalLinks";
@@ -110,6 +111,7 @@ function DetailsView({ item }: { item: MediaItem }) {
   // Guests (no account): no sources, watchlist or watched state to manage. Play asks for an account.
   const { auth } = useAppPick("auth");
   const guest = guestBrowsingAvailable(Boolean(auth));
+  const desktopDownloads = useDesktopDownloads();
   const [detailsItem, setDetailsItem] = useState<MediaItem>(item);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [reviews, setReviews] = useState<ReviewInfo[]>([]);
@@ -544,6 +546,9 @@ function DetailsView({ item }: { item: MediaItem }) {
               <a href={appLink} className="secondary text-button detail-app-button"><Smartphone size={18} /> {translateUi("Open in {value0}", { value0: "ARVIO" })}</a>
             ) : null}
             {!guest && <button type="button" className="secondary text-button" onClick={openSources}><Folder size={18} /> {translateUi("Sources")}</button>}
+            {desktopDownloads && !guest && !isTv ? (
+              <button type="button" className="secondary text-button" onClick={() => void downloadTitles([{ item: displayItem }], installedAddons, settings, setToast)}><Download size={18} /> {translateUi("Download")}</button>
+            ) : null}
             {guest ? null : inWatchlist ? (
               <button type="button" className="secondary text-button" onClick={() => void toggleWatchlist(displayItem)}><Trash2 size={18} /> {translateUi(" Remove")}</button>
             ) : (
@@ -782,7 +787,8 @@ function SeasonEpisodes({ sectionRef, item, loadingDetails, selectedEpisode, pre
   onPlayEpisode: (season: number, episode: number) => void;
 }) {
   const translateUi = useTranslation();
-  const { openContextMenu, setToast, settings, toggleWatched } = useAppPick("openContextMenu", "setToast", "settings", "toggleWatched");
+  const { addons, openContextMenu, setToast, settings, toggleWatched } = useAppPick("addons", "openContextMenu", "setToast", "settings", "toggleWatched");
+  const desktopDownloads = useDesktopDownloads();
   const narrow = useCompactSources();
   const seasons = (item.seasons ?? []).filter(entry => entry.seasonNumber > 0 || settings.includeSpecials || item.seasonNumber === 0);
   const [season, setSeason] = useState(selectedEpisode?.season ?? item.seasonNumber ?? preferredSeason ?? seasons[0]?.seasonNumber ?? 1);
@@ -846,6 +852,13 @@ function SeasonEpisodes({ sectionRef, item, loadingDetails, selectedEpisode, pre
     }
   };
 
+  const downloadEpisodes = async (seasonNum: number, only?: EpisodeInfo) => {
+    const list = only ? [only] : await loadSeasonEpisodes(item.id, seasonNum, "en-US", priorityConfig, metadataContext).catch(() => []);
+    const aired = list.filter((ep) => !ep.airDate || Date.parse(ep.airDate) <= Date.now());
+    if (!aired.length) { setToast("No episodes to download yet."); return; }
+    await downloadTitles(aired.map((ep) => ({ item, season: seasonNum, episode: ep.episodeNumber, details: ep })), addons, settings, setToast);
+  };
+
   const anchorPosition = (anchor: HTMLElement | { x: number; y: number }) => {
     if (!(anchor instanceof HTMLElement)) return anchor;
     const rect = anchor.getBoundingClientRect();
@@ -858,6 +871,7 @@ function SeasonEpisodes({ sectionRef, item, loadingDetails, selectedEpisode, pre
       subtitle: item.title,
       position: anchorPosition(anchor),
       actions: [
+        ...(desktopDownloads ? [{ id: "download_season", label: "Download", icon: <Download size={18} />, action: () => { void downloadEpisodes(seasonNum); } }] : []),
         { id: "mark_season_watched", label: "Mark Season Watched", icon: <Check size={18} />, action: async () => { await updateSeasonWatched(seasonNum, true); } },
         { id: "mark_season_unwatched", label: "Mark Season Unwatched", icon: <EyeOff size={18} />, action: async () => { await updateSeasonWatched(seasonNum, false); } }
       ]
@@ -872,6 +886,7 @@ function SeasonEpisodes({ sectionRef, item, loadingDetails, selectedEpisode, pre
       position: anchorPosition(anchor),
       actions: [
         { id: "play_episode", label: "Play Episode", icon: <Play size={18} fill="currentColor" />, action: () => { onPlayEpisode(season, ep.episodeNumber); } },
+        ...(desktopDownloads ? [{ id: "download_episode", label: "Download", icon: <Download size={18} />, action: () => { void downloadEpisodes(season, ep); } }] : []),
         { id: "toggle_episode_watched", label: watched ? "Mark as Unwatched" : "Mark as Watched", icon: watched ? <EyeOff size={18} /> : <Check size={18} />, action: () => { void toggleWatched(item, season, ep.episodeNumber); } }
       ]
     });
@@ -938,6 +953,11 @@ function SeasonEpisodes({ sectionRef, item, loadingDetails, selectedEpisode, pre
               {!seasons.length && loadingDetails ? <span className="season-tab is-loading">{translateUi("Loading seasons...")}</span> : null}
             </div>
           )}
+          {desktopDownloads && seasons.length ? (
+            <button type="button" className="season-menu-button" aria-label={`${translateUi("Download")} · ${currentSeason ? seasonLabel(currentSeason) : season}`} title={translateUi("Download")} onClick={() => void downloadEpisodes(season)}>
+              <Download size={18} />
+            </button>
+          ) : null}
           {seasons.length ? (
             <button
               type="button"
